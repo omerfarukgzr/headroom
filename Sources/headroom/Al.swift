@@ -1,0 +1,205 @@
+import Darwin
+import Foundation
+import HeadroomCore
+
+// MARK: al
+
+enum Tur { case basladi(acKalma: Bool, buyuk: String?), yok, iptal, bekle(neden: String, yer: Int, tur: BeklemeTuru?) }
+
+/// Bilet için slot bekler. `sahip` komutu koşacak süreçtir; o bitince slot boşalır.
+/// Slot gelince ayrık bir gözcü süreç bırakır: komutun ağacının bellek ayak izini örnekler, bitince kaydeder.
+/// `bekle` 0 ise süresiz bekler.
+func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
+    let kuyruk = Kuyruk()
+    let olcer = Olcer()
+    let basla = simdi()
+    // Bileti ilk iş sahiplen (fiş numarası): sahiplenilmemiş bileti `temizle` kaldırır. Komut çok geç başladıysa
+    // (ör. izin sorusu) bilet kaldırılmış olabilir; o zaman sahipsiz klasöründen geri alınır.
+    kuyruk.kilitli {
+        guard var b = kuyruk.bul(id) ?? kuyruk.sahipsizdenGeriAl(id, simdi: basla), !b.sahiplenildi else { return }
+        b.no = kuyruk.yeniNumara(b.sinif)
+        kuyruk.yaz(b)
+    }
+    // Tahmin (geçmiş dosyası, git kökü) ve oturum adı (süreç ataları) kilit dışında bir kez hesaplanır.
+    var hazirlik: (tahmin: Tahmin, anahtar: String, isAdi: String?, proje: String)?
+    var oturumKaydi = OturumKaydi()
+    if let b = kuyruk.bul(id) {
+        let ayar = Ayarlar.oku()
+        let anahtar = Tahminci.anahtar(komut: b.komut, cwd: b.cwd)
+        let klasor = Siniflandirici.isKlasoru(komut: b.komut, cwd: b.cwd)
+        var onbellek: [String: String?] = [:]
+        hazirlik = (Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: BellekGecmisi.oku(anahtar: anahtar)),
+                    anahtar, Siniflandirici.isAdi(komut: b.komut, ekKomutlar: ayar.ekKomutlar),
+                    Siniflandirici.projeAdi(kok: Projeler.depoKoku(klasor, onbellek: &onbellek), klasor: klasor))
+        oturumKaydi = OturumBasligi.bul(pid: sahip, transcript: b.transcript)
+    }
+    let oturumAdi = Oturumlar.sahibi(sahip)?.ad
+    var soguma: Double?
+    var tur = 0
+    var sonNeden = ""
+    var sonYer = 0
+    var onayTuru = 0
+    while true {
+        let ayar = Ayarlar.oku()
+        let an = simdi()
+        if !ayar.etkin {
+            kuyruk.kilitli { kuyruk.sil(id) }
+            return 0
+        }
+        // Soğuma imzanın geçmişinden çıkar; koşan aynı iş bitince değişebilir, 5 turda bir tazelenir.
+        if let h = hazirlik, tur % 5 == 0 {
+            soguma = Bitis.soguma(BellekGecmisi.oku(anahtar: h.anahtar), ayar: ayar, simdi: an)?.son
+        }
+        let olcum = olcer.oku(ayar: ayar).kabulOlcumu
+        let sonuc: Tur = kuyruk.kilitli {
+            kuyruk.temizle(simdi: an, ayarlar: ayar)
+            if kuyruk.iptalEdildiMi(id, temizle: true) { return .iptal }
+            guard var b = kuyruk.bul(id) else { return .yok }
+            if b.durum == .kosuyor { return .basladi(acKalma: false, buyuk: nil) }
+            let ilk = b.durum != .bekliyor || b.bekleyenPid != getpid()
+            if ilk {
+                if b.tahminMB == nil, let h = hazirlik {
+                    b.tahminMB = h.tahmin.mb
+                    b.tahminKaynak = h.tahmin.kaynak.rawValue
+                    b.tahminAciklama = h.tahmin.aciklama
+                    b.anahtar = h.anahtar
+                }
+                if let h = hazirlik {
+                    if b.isAdi == nil { b.isAdi = h.isAdi }
+                    if b.proje == nil { b.proje = h.proje }
+                }
+                if b.no == nil { b.no = kuyruk.yeniNumara(b.sinif) }
+                // Kısa oturum adı; alt ajan türü ayrı alanda (`ajan`), başlık `oturumBasligi`'nda.
+                if let ad = oturumAdi { b.oturum = ad }
+                b.oturumIsle(oturumKaydi)
+            }
+            var degisti = ilk
+            if b.sogumaSonu != soguma {
+                b.sogumaSonu = soguma
+                degisti = true
+            }
+            b.durum = .bekliyor
+            b.bekleyenPid = getpid()
+            // Dosyayı her turda yazmaya gerek yok; 5 turda bir yoklama yeter.
+            if degisti || tur % 5 == 0 {
+                b.sonGorulme = an
+                kuyruk.yaz(b)
+            }
+            let g = kuyruk.gorunum()
+            let k = Kuyruk.kararAyrintili(id: id, kosanlar: g.kosanlar, bekleyenler: g.bekleyenler, ayarlar: ayar,
+                                          olcum: olcum, simdi: an, sonBaslatma: kuyruk.sonBaslatma())
+            switch k.karar {
+            case .basla(let acKalma):
+                b.durum = .kosuyor
+                b.bekleyenPid = nil
+                b.bekleNeden = nil
+                b.bekleTuru = nil
+                b.sahipPid = sahip
+                b.sahipBaslangic = Surecler.bilgi(sahip)?.baslangic
+                b.gise = Kuyruk.bosGise(sinif: b.sinif, kosanlar: g.kosanlar)
+                b.baslama = an
+                b.sonGorulme = an
+                b.butceMB = k.bellek.butceMB
+                kuyruk.yaz(b)
+                kuyruk.sonBaslatmaYaz(an)
+                kuyruk.gunlukYaz(olay: "basladi", bilet: b, simdi: an, ek: [
+                    "bekleme": an - basla, "tahminMB": k.istekMB, "tahminKaynak": b.tahminKaynak ?? "sinif",
+                    "butceMB": k.bellek.butceMB, "rezervMB": k.bellek.rezervMB, "odaMB": k.bellek.odaMB,
+                ])
+                let buyuk = k.istekMB > k.bellek.butceMB
+                    ? "iş \(Bicim.mb(k.istekMB)) istiyor, bütçe \(Bicim.mb(k.bellek.butceMB)); kuyrukta başka iş olmadığı için tek başına başlıyor"
+                    : nil
+                return .basladi(acKalma: acKalma, buyuk: buyuk)
+            case .bekle(let neden, let yer):
+                if b.bekleNeden != neden || b.bekleTuru != k.tur?.rawValue {
+                    b.bekleNeden = neden
+                    b.bekleTuru = k.tur?.rawValue
+                    kuyruk.yaz(b)
+                }
+                return .bekle(neden: neden, yer: yer, tur: k.tur)
+            }
+        }
+        switch sonuc {
+        case .basladi(let acKalma, let buyuk):
+            gozcuBaslat(id: id, sahip: sahip)
+            let bekledi = simdi() - basla
+            if acKalma {
+                hata("headroom: işlemci hâlâ dolu ama \(Bicim.sure(bekledi)) beklendi, iş başlatılıyor.")
+            } else if bekledi >= 3 {
+                hata("headroom: \(Bicim.sure(bekledi)) sırada beklendi, şimdi başlıyor.")
+            }
+            if let buyuk { hata("headroom: \(buyuk).") }
+            return 0
+        case .yok:
+            // Bilet kaybolduysa (süresi doldu, dosya silindi) işi engellemeyiz.
+            return 0
+        case .iptal:
+            hata("headroom: bu iş kullanıcı tarafından kuyruktan çıkarıldı, komut başlatılmadı. Yeniden denemeden önce kullanıcıya sor.")
+            return SIRADA
+        case .bekle(let neden, let yer, let t):
+            sonNeden = neden
+            sonYer = yer
+            onayTuru = t == .onay ? onayTuru + 1 : 0
+        }
+        // Onay bekleyen iş ön planda boşuna beklemez: birkaç turda bir onay gelmediyse yerini tutup çıkar.
+        let onayda = bekle > 0 && onayTuru >= 3
+        if onayda || (bekle > 0 && simdi() - basla >= Double(bekle)) {
+            let ayar = Ayarlar.oku()
+            kuyruk.kilitli {
+                guard var b = kuyruk.bul(id), b.durum != .kosuyor else { return }
+                b.durum = .yeni
+                b.bekleyenPid = nil
+                b.sonGorulme = simdi()
+                kuyruk.yaz(b)
+            }
+            if onayda {
+                // Olgu cümleleri; emir kipi yok.
+                hata("""
+                headroom: komut başlatılmadı, kullanıcının onayını bekliyor. Bu iş \(sonNeden).
+                Yer \(ayar.rezerve / 60) dk tutuluyor. Aynı komut run_in_background: true ile koşarsa onay gelene kadar sırada bekler ve onay gelince kendiliğinden başlar; ön planda koşarsa yine bu mesajla döner.
+                """)
+                return SIRADA
+            }
+            hata("""
+            headroom: komut başlatılmadı, sırada bekliyor. Neden: \(sonNeden). Sıradaki yerin: \(sonYer). Yerin \(ayar.rezerve / 60) dk tutuluyor.
+            Aynı komutu run_in_background: true ile yeniden koş: sırası gelince kendiliğinden başlar, bitince haber gelir. O zamana kadar başka işe devam et. Komutu parçalayarak ya da başka adla koşarak sırayı atlamaya çalışma.
+            """)
+            return SIRADA
+        }
+        tur += 1
+        usleep(1_000_000)
+    }
+}
+
+/// Gözcüyü ayrık bir süreç olarak başlatır: yeni oturum (setsid), girdi/çıktı /dev/null, başka tanıtıcı yok.
+/// Böylece Claude Code'un komut çıktısını bekleyen borusunu tutmaz, komutun kabuğuna da dokunmaz.
+/// Gözcü kabuğun çıkışını (kqueue) dinlemeye başlayınca 3 numaralı borudan haber verir; en çok 1 sn beklenir.
+/// Böylece hemen biten komutun (ör. `exit 3`) çıkış kodu da kaçmaz.
+func gozcuBaslat(id: String, sahip: Int32) {
+    let yol = benimYolum()
+    var boru: [Int32] = [-1, -1]
+    let boruVar = pipe(&boru) == 0
+    var oz: posix_spawnattr_t?
+    posix_spawnattr_init(&oz)
+    defer { posix_spawnattr_destroy(&oz) }
+    posix_spawnattr_setflags(&oz, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
+    var fa: posix_spawn_file_actions_t?
+    posix_spawn_file_actions_init(&fa)
+    defer { posix_spawn_file_actions_destroy(&fa) }
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0)
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0)
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0)
+    if boruVar { posix_spawn_file_actions_adddup2(&fa, boru[1], 3) }
+    let argumanlar = [yol, "gozcu", id, String(sahip)] + (boruVar ? ["--hazir", "3"] : [])
+    var c: [UnsafeMutablePointer<CChar>?] = argumanlar.map { strdup($0) } + [nil]
+    defer { for p in c { free(p) } }
+    var pid: pid_t = 0
+    let tamam = posix_spawn(&pid, yol, &fa, &oz, &c, environ) == 0
+    guard boruVar else { return }
+    close(boru[1])
+    if tamam {
+        var p = pollfd(fd: boru[0], events: Int16(POLLIN), revents: 0)
+        _ = poll(&p, 1, 1000)
+    }
+    close(boru[0])
+}

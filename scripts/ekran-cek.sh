@@ -3,15 +3,15 @@
 #   scripts/ekran-cek.sh <çıktı klasörü> [hal…]      (hal: dolu bos sikisma kapali onay duraklatma zorlaniyor; varsayılan hepsi)
 # Uydurma veriyle (--ornek) çizer, gerçek kuyruğa dokunulmaz. Önce `swift build` koşmuş olmalı.
 # Ayrıca en küçük pencere boyunda (1040x640) dolu hal, uzun sayfalar ve ayarların bütün sekmeleri çizilir.
-# Gerçek verinin kopyasıyla çizmek için: SIRA_DIZIN=<kopya> .build/debug/SiraApp --resim x.png --ekran genel
+# Gerçek verinin kopyasıyla çizmek için: HEADROOM_DIZIN=<kopya> .build/debug/HeadroomApp --resim x.png --ekran genel
 set -u
 cd "$(dirname "$0")/.."
 CIKTI="${1:?çıktı klasörü ver}"
 shift
 HALLER="${*:-dolu bos sikisma kapali onay duraklatma zorlaniyor}"
 mkdir -p "$CIKTI"
-B=.build/debug/SiraApp
-export SIRA_DIZIN="$(mktemp -d)"
+B=.build/debug/HeadroomApp
+export HEADROOM_DIZIN="$(mktemp -d)"
 for h in $HALLER; do
   for e in genel isler gecmis menu; do
     "$B" --resim "$CIKTI/$e-$h.png" --ekran "$e" --ornek "$h"
@@ -25,5 +25,5 @@ done
 for s in genel sinirlar komutlar fan; do
   "$B" --resim "$CIKTI/ayarlar-$s.png" --ekran "ayarlar-$s" --ornek dolu
 done
-rm -rf "$SIRA_DIZIN"
+rm -rf "$HEADROOM_DIZIN"
 ls "$CIKTI"

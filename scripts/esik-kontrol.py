@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bellek kapısının iki kademesini ölçümle karşılaştırır: `python3 -I scripts/esik-kontrol.py`
 
-`~/.config/sira/olcum.jsonl` (ve `.1`) içindeki dakikalık hızları okur. Mac'in gerçekten zorlandığı anları sistem
+`~/.config/headroom/olcum.jsonl` (yoksa eski `~/.config/sira`; ve `.1`) içindeki dakikalık hızları okur. Mac'in gerçekten zorlandığı anları sistem
 işlemci payından çıkarır (>= %45 zorlanıyor, < %30 rahat) ve iki kademenin eşiklerini (ayarlar.json ya da varsayılan)
 ve birkaç adayı bu anlarla karşılaştırır: zorlananı ne kadar yakalıyor, rahatken ne kadar tetikleniyor.
   hafif ("zorlanıyor", işler tek tek): swapin > swapinKapat YA DA decompress > decompKapat
@@ -16,7 +16,9 @@ import json
 import os
 import time
 
-DIZIN = os.environ.get("SIRA_DIZIN") or os.path.expanduser("~/.config/sira")
+DIZIN = (os.environ.get("HEADROOM_DIZIN") or os.environ.get("SIRA_DIZIN")
+         or next((d for d in map(os.path.expanduser, ("~/.config/headroom", "~/.config/sira")) if os.path.isdir(d)),
+                 os.path.expanduser("~/.config/headroom")))
 ZOR, RAHAT = 45, 30
 VARSAYILAN = {"swapinKapat": 2500, "decompKapat": 80000, "agirSwapin": 4000, "agirSwapout": 2000, "agirDecomp": 100000}
 

@@ -1,38 +1,28 @@
 #!/bin/bash
-# Sıra'yı derler: `sira` komutu ve menü çubuğu uygulaması.
+# Headroom'u derler: `headroom` komutu ve menü çubuğu uygulaması.
 #   scripts/build.sh            → derle ve dist/ altına paketle
-#   scripts/build.sh --install  → ayrıca ~/.local/bin/sira ve ~/Applications/Sıra.app olarak kur, uygulamayı başlat
+#   scripts/build.sh --install  → ayrıca kur (scripts/kur.sh): ~/.local/bin/headroom (+ hr, sira bağları),
+#                                 ~/Applications/Headroom.app, ayar klasörü geçişi; uygulamayı başlatır
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # .noindex: Spotlight bu klasöre bakmaz, yoksa kurulu uygulamanın yanında ikinci bir kopya görünür
-APP="dist/app.noindex/Sıra.app"
+APP="dist/app.noindex/Headroom.app"
 
 # -j 3: derleme makineyi kilitlemesin
 swift build -c release -j 3
 BIN="$(swift build -c release --show-bin-path)"
 
-rm -rf "$APP"
+rm -rf "$APP" "dist/app.noindex/Sıra.app" dist/sira
 mkdir -p "$APP/Contents/MacOS"
-cp "$BIN/SiraApp" "$APP/Contents/MacOS/Sira"
+cp "$BIN/HeadroomApp" "$APP/Contents/MacOS/Headroom"
 # Fan yardımcısı uygulamanın içinde taşınır; kullanıcı "İzin ver" deyince /usr/local/libexec altına kurulur.
-cp "$BIN/sira-fan" "$APP/Contents/MacOS/sira-fan"
+cp "$BIN/headroom-fan" "$APP/Contents/MacOS/headroom-fan"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 codesign --force --deep --sign - "$APP"
-cp "$BIN/sira" dist/sira
-echo "Hazır: $APP ve dist/sira"
+cp "$BIN/headroom" dist/headroom
+echo "Hazır: $APP ve dist/headroom"
 
 if [ "${1:-}" = "--install" ]; then
-  mkdir -p "$HOME/.local/bin" "$HOME/Applications"
-  # Koşan `sira al` süreçleri eski dosyayı kullanmaya devam etsin diye yerine yazmak yerine taşıyarak değiştirilir.
-  cp dist/sira "$HOME/.local/bin/sira.yeni"
-  mv -f "$HOME/.local/bin/sira.yeni" "$HOME/.local/bin/sira"
-  pkill -x Sira 2>/dev/null || true
-  sleep 0.5
-  rm -rf "$HOME/Applications/Sıra.app"
-  cp -R "$APP" "$HOME/Applications/"
-  # Kurulunca derleme kopyası silinir, yoksa uygulama listesinde ikinci bir Sıra görünür
-  rm -rf "$APP"
-  open "$HOME/Applications/Sıra.app"
-  echo "Kuruldu: ~/.local/bin/sira ve ~/Applications/Sıra.app"
+  scripts/kur.sh
 fi

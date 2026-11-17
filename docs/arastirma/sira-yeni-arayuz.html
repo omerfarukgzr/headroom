@@ -1,0 +1,406 @@
+<title>Sıra Yeni Arayüz</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Düzen: tek sütunlu sunum sayfası; her ekran gerçek boyutunda bir macOS penceresi olarak durur, üstünde hangi soruya cevap verdiği yazar. */
+:root {
+  color-scheme: dark;
+  --page: #111113;
+  --win: #1e1e20;
+  --side: #272729;
+  --box: rgba(255,255,255,.045);
+  --sep: rgba(255,255,255,.09);
+  --text: rgba(255,255,255,.88);
+  --text2: rgba(255,255,255,.56);
+  --text3: rgba(255,255,255,.34);
+  --track: rgba(255,255,255,.09);
+  --apps: #77777d;
+  --accent: #0a84ff;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --red: #ff453a;
+  --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+body {
+  background: var(--page); color: var(--text); font: 13px/1.45 var(--ui);
+  padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  font-variant-numeric: tabular-nums;
+}
+.page { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+.intro h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 10px; text-wrap: balance; }
+.intro p { color: var(--text2); font-size: 15px; max-width: 62ch; margin: 0 0 8px; }
+.shot { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.shot h2 { font-size: 17px; font-weight: 650; margin: 0; }
+.shot .q { color: var(--text2); font-size: 14px; margin: 0; max-width: 70ch; }
+.stage { overflow-x: auto; padding-bottom: 6px; }
+
+/* pencere */
+.win { min-width: 1000px; display: grid; grid-template-columns: 196px 1fr; background: var(--win);
+  border: 1px solid rgba(255,255,255,.13); border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.side { background: var(--side); border-right: 1px solid rgba(0,0,0,.4); padding: 14px 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.lights { display: flex; gap: 8px; padding: 2px 6px 22px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #5a5a5e; }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.nav { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; color: var(--text); }
+.nav svg { width: 15px; height: 15px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; flex: none; }
+.nav.on { background: rgba(255,255,255,.1); }
+.nav em { margin-left: auto; font-style: normal; color: var(--text2); font-size: 12px; }
+.side .foot { margin-top: auto; border-top: 1px solid var(--sep); padding: 10px 8px 0; display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 12px; }
+.side .foot b { color: var(--text); font-weight: 500; font-size: 13px; display: block; }
+.sw { margin-left: auto; width: 32px; height: 19px; border-radius: 10px; background: var(--accent); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; }
+.main { display: flex; flex-direction: column; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 10px; padding: 14px 20px 12px; border-bottom: 1px solid var(--sep); }
+.bar h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.bar .r { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--text2); font-size: 12px; }
+.pick { border: 1px solid var(--sep); background: rgba(255,255,255,.07); border-radius: 6px; padding: 3px 9px; color: var(--text); font-size: 12px; }
+.body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 18px; }
+
+/* durum cümlesi */
+.state { display: flex; gap: 12px; align-items: flex-start; }
+.dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; flex: none; background: var(--green); }
+.dot.warn { background: var(--orange); } .dot.bad { background: var(--red); }
+.state b { display: block; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.state span { color: var(--text2); }
+
+.group { background: var(--box); border: 1px solid var(--sep); border-radius: 10px; }
+.gh { display: flex; align-items: baseline; padding: 12px 14px 0; }
+.gh b { font-weight: 600; } .gh span { margin-left: auto; color: var(--text2); font-size: 12px; }
+.gp { padding: 12px 14px 14px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.cols3 { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 18px; }
+
+/* bellek çubuğu */
+.mem { display: flex; height: 18px; border-radius: 5px; overflow: hidden; background: var(--track); }
+.mem i { display: block; height: 100%; }
+.mem .a { background: var(--apps); } .mem .j { background: var(--accent); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; color: var(--text2); font-size: 12px; }
+.key span { display: flex; align-items: center; gap: 6px; }
+.key i { width: 9px; height: 9px; border-radius: 2px; background: var(--track); flex: none; }
+.key b { color: var(--text); font-weight: 500; }
+.note { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--sep); color: var(--text2); display: flex; gap: 8px; align-items: center; }
+.note .dot { margin: 0; width: 7px; height: 7px; }
+
+/* liste satırı: değer sağda */
+.li { display: grid; grid-template-columns: 1fr 96px 58px; gap: 12px; align-items: center; padding: 7px 0; border-top: 1px solid var(--sep); }
+.li:first-child { border-top: 0; padding-top: 0; }
+.li small { color: var(--text3); font-size: 12px; margin-left: 6px; }
+.li .v { text-align: right; }
+.mini { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.mini i { display: block; height: 100%; background: var(--apps); border-radius: 2px; }
+.mini i.j { background: var(--accent); } .mini i.w { background: var(--orange); }
+
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat .l { color: var(--text2); font-size: 12px; }
+.stat .n { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.stat .n small { font-size: 12px; font-weight: 400; color: var(--text2); margin-left: 3px; }
+.seg { display: flex; background: rgba(255,255,255,.07); border-radius: 7px; padding: 2px; margin-top: 8px; }
+.seg span { flex: 1; text-align: center; padding: 3px 4px; border-radius: 5px; font-size: 12px; color: var(--text2); white-space: nowrap; }
+.seg .on { background: rgba(255,255,255,.2); color: var(--text); font-weight: 500; }
+svg.ch { display: block; width: 100%; height: auto; }
+
+/* işler */
+.split { display: grid; grid-template-columns: 1fr 286px; min-height: 0; }
+.list { padding: 6px 0 14px; min-width: 0; }
+.sec { padding: 14px 20px 6px; color: var(--text2); font-size: 12px; font-weight: 600; }
+.job { display: grid; grid-template-columns: 22px 1fr 150px 64px; gap: 12px; align-items: center; padding: 8px 20px; }
+.job.sel { background: rgba(10,132,255,.22); }
+.job .t { min-width: 0; }
+.job .t b { font-weight: 600; } .job .t b span { font-weight: 400; color: var(--text2); }
+.job .t p { margin: 1px 0 0; color: var(--text2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.job .m { text-align: right; } .job .m small { display: block; color: var(--text2); font-size: 11px; }
+.job .d { text-align: right; color: var(--text2); }
+.ic { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--text2); border: 1.5px solid var(--text3); }
+.ic.run { border-color: var(--track); border-top-color: var(--accent); border-right-color: var(--accent); }
+.ic.out { border-style: dashed; }
+.ic.ok, .ic.no { border: 0; font-size: 14px; } .ic.ok { color: var(--green); } .ic.no { color: var(--red); }
+.why { color: var(--orange); }
+.insp { border-left: 1px solid var(--sep); padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 14px; background: rgba(0,0,0,.14); }
+.insp h4 { margin: 0; font-size: 15px; font-weight: 650; } .insp h4 span { font-weight: 400; color: var(--text2); }
+.kv { display: grid; grid-template-columns: 78px 1fr; gap: 6px 10px; font-size: 12px; }
+.kv dt { color: var(--text2); } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.code { font: 11.5px/1.5 var(--mono); background: rgba(0,0,0,.3); border: 1px solid var(--sep); border-radius: 6px; padding: 8px 9px; color: var(--text); overflow-wrap: anywhere; }
+.btns { display: flex; gap: 8px; margin-top: auto; }
+.btn { border: 1px solid var(--sep); background: rgba(255,255,255,.09); border-radius: 6px; padding: 4px 11px; font-size: 12px; color: var(--text); }
+
+/* geçmiş */
+.sum { display: flex; gap: 36px; }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { text-align: left; font-weight: 500; color: var(--text2); font-size: 12px; padding: 0 12px 7px 0; border-bottom: 1px solid var(--sep); }
+.tbl td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--sep); vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl .n { text-align: right; } .tbl td span { color: var(--text2); }
+.tbl .mini { width: 110px; display: inline-block; vertical-align: middle; margin-right: 10px; }
+.more { color: var(--accent); font-size: 12px; }
+
+/* ayarlar + panel */
+.duo { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+.set { width: 600px; max-width: 100%; background: var(--win); border: 1px solid rgba(255,255,255,.13); border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.tabs { display: flex; justify-content: center; gap: 4px; padding: 10px 14px 8px; border-bottom: 1px solid var(--sep); background: var(--side); position: relative; }
+.tabs .lights { position: absolute; left: 12px; top: 12px; padding: 0; }
+.tabs span { padding: 5px 14px; border-radius: 6px; color: var(--text2); font-size: 12px; }
+.tabs .on { background: rgba(255,255,255,.1); color: var(--accent); font-weight: 500; }
+.form { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 16px; }
+.form h5 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text2); }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--sep); }
+.row:first-child { border-top: 0; }
+.row small { display: block; color: var(--text2); font-size: 11.5px; }
+.stp { border: 1px solid var(--sep); background: rgba(255,255,255,.07); border-radius: 6px; padding: 2px 9px; min-width: 64px; text-align: right; }
+.sl { display: flex; align-items: center; gap: 10px; }
+.sl i { display: block; width: 150px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) 50%, var(--track) 50%); position: relative; }
+.sl i::after { content: ""; position: absolute; left: 50%; top: -6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #e6e6e8; }
+.pop { width: 320px; max-width: 100%; background: #252527; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+.pop .state b { font-size: 14px; } .pop .state .dot { margin-top: 5px; width: 8px; height: 8px; } .pop .state span { font-size: 12px; }
+.pop hr { border: 0; border-top: 1px solid var(--sep); margin: 0; width: 100%; }
+.pj { display: grid; grid-template-columns: 18px 1fr auto; gap: 9px; align-items: center; padding: 4px 0; }
+.pj .ic { width: 15px; height: 15px; font-size: 10px; }
+.pj b { font-weight: 500; } .pj b span { color: var(--text2); font-weight: 400; } .pj em { font-style: normal; color: var(--text2); font-size: 12px; }
+.pop .lbl { color: var(--text2); font-size: 11.5px; font-weight: 600; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.three .stat .n { font-size: 16px; }
+</style>
+
+<div class="page">
+
+<section class="intro">
+  <h1>Sıra: ekranlar veri yapısını değil, sorduğun soruyu göstersin</h1>
+  <p>Şu anki ekranlar düzgün ama kuyruğun iç tablolarını gösteriyor. Bu öneride üç ekran üç soruya cevap veriyor: Mac şu an nasıl, işlerim nerede, bugün ne oldu. Ayarlar ana pencereden çıkıp ayrı pencereye gidiyor.</p>
+  <p>Örnek veridir: proje ve oturum adları uydurma.</p>
+</section>
+
+<section class="shot">
+  <h2>1 · Genel bakış</h2>
+  <p class="q">Soru: Mac şu an nasıl, neden dar? En üstte tek cümle, altında belleğin nereye gittiği. İşlemci, sıcaklık ve fan ikinci planda.</p>
+  <div class="stage"><div class="win">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav on"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 8l3-3"/></svg>Genel bakış</div>
+      <div class="nav"><svg viewBox="0 0 16 16"><path d="M5 4h8M5 8h8M5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>İşler<em>4</em></div>
+      <div class="nav"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>Geçmiş</div>
+      <div class="foot"><div><b>Kuyruk açık</b>2 koşuyor, 2 bekliyor</div><span class="sw"></span></div>
+    </aside>
+    <div class="main">
+      <div class="bar"><h3>Genel bakış</h3><div class="r">2 saniyede bir yenilenir</div></div>
+      <div class="body">
+        <div class="state"><span class="dot warn"></span><div><b>Bellek dar, bir iş yer bekliyor</b><span>2 iş koşuyor · 3,2 GB yer var · bekleyen iş 6,2 GB istiyor</span></div></div>
+
+        <div class="group">
+          <div class="gh"><b>Bellek</b><span>16 GB</span></div>
+          <div class="gp">
+            <div class="mem"><i class="a" style="width:60%"></i><i class="j" style="width:20%"></i></div>
+            <div class="key">
+              <span><i style="background:var(--apps)"></i>Açık uygulamalar <b>9,6 GB</b></span>
+              <span><i style="background:var(--accent)"></i>Koşan işler <b>3,2 GB</b></span>
+              <span><i></i>Yeni işe yer <b>3,2 GB</b></span>
+              <span style="margin-left:auto">Swap <b>10,3 GB</b></span>
+            </div>
+            <div class="note"><span class="dot warn"></span>Sıradaki vue-tsc 6,2 GB istiyor. Koşan işlerden biri bitince başlar.</div>
+          </div>
+        </div>
+
+        <div class="cols">
+          <div class="group">
+            <div class="gh"><b>En çok yer tutanlar</b><span>bellek</span></div>
+            <div class="gp">
+              <div class="li"><div>Claude oturumları<small>26 oturum</small></div><div class="mini"><i style="width:100%"></i></div><div class="v">8,4 GB</div></div>
+              <div class="li"><div>Chrome<small>38 sekme</small></div><div class="mini"><i style="width:68%"></i></div><div class="v">5,7 GB</div></div>
+              <div class="li"><div>go test<small>panel</small></div><div class="mini"><i class="j" style="width:23%"></i></div><div class="v">1,9 GB</div></div>
+              <div class="li"><div>OrbStack</div><div class="mini"><i style="width:35%"></i></div><div class="v">2,9 GB</div></div>
+              <div class="li"><div>iTerm</div><div class="mini"><i style="width:24%"></i></div><div class="v">2,0 GB</div></div>
+            </div>
+          </div>
+          <div class="group">
+            <div class="gh"><b>Bellek baskısı</b><span style="color:var(--green)">● Sakin</span></div>
+            <div class="gp">
+              <svg class="ch" viewBox="0 0 400 118" role="img" aria-label="Son 30 dakikanın bellek baskısı: 20 dakika önce kısa bir zorlanma, şimdi sakin">
+                <line x1="0" y1="96" x2="400" y2="96" stroke="rgba(255,255,255,.09)"/>
+                <line x1="0" y1="52" x2="400" y2="52" stroke="rgba(255,255,255,.06)" stroke-dasharray="3 4"/>
+                <path d="M0 96V78C30 76 60 80 90 74C108 70 118 44 134 30C150 20 168 26 182 52C192 70 206 76 240 78C290 80 340 76 400 79V96Z" fill="rgba(48,209,88,.28)"/>
+                <path d="M104 96V70C114 52 124 38 134 30C150 20 168 26 182 52C186 60 190 66 194 96Z" fill="rgba(255,159,10,.55)"/>
+                <path d="M0 78C30 76 60 80 90 74C108 70 118 44 134 30C150 20 168 26 182 52C192 70 206 76 240 78C290 80 340 76 400 79" fill="none" stroke="#30d158" stroke-width="1.5"/>
+                <text x="0" y="113" fill="rgba(255,255,255,.34)" font-size="10">30 dk önce</text>
+                <text x="400" y="113" fill="rgba(255,255,255,.34)" font-size="10" text-anchor="end">şimdi</text>
+                <text x="148" y="14" fill="rgba(255,255,255,.56)" font-size="10" text-anchor="middle">11:52 zorlandı</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="group"><div class="gp cols3">
+          <div class="stat"><span class="l">İşlemci</span><span class="n">%42</span>
+            <svg class="ch" viewBox="0 0 200 26" aria-hidden="true"><path d="M0 18L20 14 40 16 60 9 80 12 100 6 120 10 140 15 160 11 180 13 200 12" fill="none" stroke="#0a84ff" stroke-width="1.5"/></svg></div>
+          <div class="stat"><span class="l">Sıcaklık</span><span class="n">71<small>°C</small></span>
+            <svg class="ch" viewBox="0 0 200 26" aria-hidden="true"><path d="M0 15L30 14 60 12 90 8 120 10 150 13 200 13" fill="none" stroke="#77777d" stroke-width="1.5"/></svg></div>
+          <div class="stat"><span class="l">Fan</span><span class="n">3 480<small>devir/dk</small></span>
+            <div class="seg"><span class="on">Otomatik</span><span>Sessiz</span><span>Dengeli</span><span>Tam güç</span></div></div>
+        </div></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section class="shot">
+  <h2>2 · İşler</h2>
+  <p class="q">Soru: ne koşuyor, ne bekliyor, neden? Her satırda işin adı ve projesi var, ham komut değil. Bekleyen işin nedeni düz cümleyle yazıyor. Bir işe tıklayınca ayrıntısı sağda açılıyor.</p>
+  <div class="stage"><div class="win">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 8l3-3"/></svg>Genel bakış</div>
+      <div class="nav on"><svg viewBox="0 0 16 16"><path d="M5 4h8M5 8h8M5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>İşler<em>4</em></div>
+      <div class="nav"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>Geçmiş</div>
+      <div class="foot"><div><b>Kuyruk açık</b>2 koşuyor, 2 bekliyor</div><span class="sw"></span></div>
+    </aside>
+    <div class="main">
+      <div class="bar"><h3>İşler</h3><div class="r"><span class="dot warn" style="margin:0;width:8px;height:8px"></span>3,2 GB yer var</div></div>
+      <div class="split">
+        <div class="list">
+          <div class="sec">Koşuyor</div>
+          <div class="job"><span class="ic run"></span><div class="t"><b>go test <span>· panel</span></b><p>1 dk 12 sn · geçen sefer 2 dk sürdü</p></div><div><div class="mini"><i class="j" style="width:60%"></i></div></div><div class="m">1,9 GB</div></div>
+          <div class="job"><span class="ic run"></span><div class="t"><b>Playwright <span>· mobil</span></b><p>2 dk 05 sn · geçen sefer 3 dk sürdü</p></div><div><div class="mini"><i class="j" style="width:70%"></i></div></div><div class="m">1,3 GB</div></div>
+
+          <div class="sec">Bekliyor</div>
+          <div class="job sel"><span class="ic">1</span><div class="t"><b>vue-tsc <span>· panel</span></b><p class="why">Bellek bekliyor: 6,2 GB gerekiyor, 3,2 GB yer var</p></div><div class="d">25 sn'dir</div><div class="m">6,2 GB<small>tahmin</small></div></div>
+          <div class="job"><span class="ic">2</span><div class="t"><b>Playwright <span>· site</span></b><p>Tarayıcı testleri tek tek koşar, mobil'deki bitince başlar</p></div><div class="d">14 sn'dir</div><div class="m">1,2 GB<small>tahmin</small></div></div>
+
+          <div class="sec">Sıraya girmeden koşan</div>
+          <div class="job"><span class="ic out"></span><div class="t"><b>cargo build <span>· arac</span></b><p>4 dk 10 sn · kuyruk bu komutu tanımıyor</p></div><div></div><div class="m">2,4 GB</div></div>
+
+          <div class="sec">Az önce biten</div>
+          <div class="job"><span class="ic ok">✓</span><div class="t"><b>pnpm build <span>· site</span></b><p>48 sn sürdü</p></div><div></div><div class="m">2,8 GB<small>en yüksek</small></div></div>
+          <div class="job"><span class="ic no">✕</span><div class="t"><b>go vet <span>· panel</span></b><p>Hata ile bitti (çıkış kodu 1) · 21 sn</p></div><div></div><div class="m">0,6 GB<small>en yüksek</small></div></div>
+        </div>
+        <div class="insp">
+          <h4>vue-tsc <span>· panel</span></h4>
+          <dl class="kv">
+            <dt>Durum</dt><dd class="why">Bellek bekliyor</dd>
+            <dt>Gereken</dt><dd>6,2 GB</dd>
+            <dt>Neye göre</dt><dd>Son 3 koşunun en yükseği 5,2 GB, yüzde 20 pay eklendi</dd>
+            <dt>Yer</dt><dd>3,2 GB. go test bitince 5,1 GB olur.</dd>
+            <dt>Oturum</dt><dd>panel-3b</dd>
+            <dt>Klasör</dt><dd>~/proje/panel/frontend</dd>
+          </dl>
+          <div class="code">pnpm exec vue-tsc --noEmit</div>
+          <div class="btns"><span class="btn">Öne al</span><span class="btn">Sıradan çıkar</span></div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section class="shot">
+  <h2>3 · Geçmiş</h2>
+  <p class="q">Soru: bugün ne oldu? 109 satırlık döküm yerine günün grafiği ve komut başına özet var. Hangi işin ağır olduğu ve Mac'in ne zaman zorlandığı ilk bakışta görünüyor. Tek tek işler bir tık aşağıda.</p>
+  <div class="stage"><div class="win">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 8l3-3"/></svg>Genel bakış</div>
+      <div class="nav"><svg viewBox="0 0 16 16"><path d="M5 4h8M5 8h8M5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01"/></svg>İşler<em>4</em></div>
+      <div class="nav on"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>Geçmiş</div>
+      <div class="foot"><div><b>Kuyruk açık</b>2 koşuyor, 2 bekliyor</div><span class="sw"></span></div>
+    </aside>
+    <div class="main">
+      <div class="bar"><h3>Geçmiş</h3><div class="r"><span class="pick">Bugün ▾</span></div></div>
+      <div class="body">
+        <div class="sum">
+          <div class="stat"><span class="l">Koşan iş</span><span class="n">109</span></div>
+          <div class="stat"><span class="l">Ortalama bekleme</span><span class="n">12<small>sn</small></span></div>
+          <div class="stat"><span class="l">En uzun bekleme</span><span class="n">3<small>dk</small> 47<small>sn</small></span></div>
+          <div class="stat"><span class="l">Bellekten duran iş</span><span class="n" style="color:var(--red)">2</span></div>
+        </div>
+
+        <div class="group">
+          <div class="gh"><b>Gün boyunca</b><span>her çubuk yarım saatte koşan iş sayısı</span></div>
+          <div class="gp">
+            <svg class="ch" viewBox="0 0 760 150" role="img" aria-label="Yarım saatlik dilimlerde koşan iş sayısı ve bellek baskısı. 11:30 ile 12:30 arasında bellek sıkıştı.">
+              <g stroke="rgba(255,255,255,.07)"><line x1="34" y1="16" x2="760" y2="16"/><line x1="34" y1="54" x2="760" y2="54"/><line x1="34" y1="92" x2="760" y2="92"/></g>
+              <g fill="rgba(255,255,255,.34)" font-size="10" text-anchor="end"><text x="28" y="20">20</text><text x="28" y="58">10</text><text x="28" y="96">0</text></g>
+              <g fill="#0a84ff">
+                <rect x="46"  y="69.2" width="50" height="22.8" rx="2"/><rect x="118" y="46.4" width="50" height="45.6" rx="2"/>
+                <rect x="190" y="35"   width="50" height="57"   rx="2"/><rect x="262" y="54"   width="50" height="38"   rx="2"/>
+                <rect x="334" y="27.4" width="50" height="64.6" rx="2"/><rect x="406" y="65.4" width="50" height="26.6" rx="2"/>
+                <rect x="478" y="76.8" width="50" height="15.2" rx="2"/><rect x="550" y="31.2" width="50" height="60.8" rx="2"/>
+                <rect x="622" y="42.6" width="50" height="49.4" rx="2"/><rect x="694" y="61.6" width="50" height="30.4" rx="2"/>
+              </g>
+              <g>
+                <rect x="34" y="104" width="366" height="8" rx="2" fill="#30d158" opacity=".7"/>
+                <rect x="400" y="104" width="62" height="8" fill="#ff9f0a"/>
+                <rect x="462" y="104" width="76" height="8" fill="#ff453a"/>
+                <rect x="538" y="104" width="222" height="8" rx="2" fill="#30d158" opacity=".7"/>
+              </g>
+              <g fill="rgba(255,255,255,.34)" font-size="10" text-anchor="middle">
+                <text x="71" y="128">08:30</text><text x="215" y="128">09:30</text><text x="359" y="128">10:30</text><text x="503" y="128">11:30</text><text x="647" y="128">12:30</text>
+              </g>
+              <text x="34" y="145" fill="rgba(255,255,255,.56)" font-size="10">Alt şerit bellek baskısı: 11:40 ile 12:20 arasında sıkıştı, kuyruk yeni iş başlatmadı.</text>
+            </svg>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="gh"><b>Komutlar</b><span>en çok bellek kullanandan aza</span></div>
+          <div class="gp">
+            <table class="tbl">
+              <thead><tr><th>Komut</th><th class="n">Koşu</th><th class="n">Ortalama süre</th><th class="n">Ortalama bekleme</th><th>En yüksek bellek</th></tr></thead>
+              <tbody>
+                <tr><td><b>vue-tsc</b> <span>· panel</span></td><td class="n">2</td><td class="n">4 dk 21 sn</td><td class="n">1 dk 16 sn</td><td><span class="mini"><i class="w" style="width:100%"></i></span>7,3 GB <span style="color:var(--red)">· 2 kez bellekten durdu</span></td></tr>
+                <tr><td><b>pnpm build</b> <span>· site</span></td><td class="n">6</td><td class="n">48 sn</td><td class="n">4 sn</td><td><span class="mini"><i style="width:38%"></i></span>2,8 GB</td></tr>
+                <tr><td><b>go test</b> <span>· panel</span></td><td class="n">18</td><td class="n">1 dk 34 sn</td><td class="n">12 sn</td><td><span class="mini"><i style="width:30%"></i></span>2,2 GB</td></tr>
+                <tr><td><b>Playwright</b> <span>· mobil</span></td><td class="n">41</td><td class="n">36 sn</td><td class="n">22 sn</td><td><span class="mini"><i style="width:23%"></i></span>1,7 GB</td></tr>
+                <tr><td><b>swift build</b> <span>· arac</span></td><td class="n">23</td><td class="n">21 sn</td><td class="n">–</td><td><span class="mini"><i style="width:8%"></i></span>0,6 GB</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <span class="more">Tek tek bütün işler (109) ›</span>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section class="shot">
+  <h2>4 · Ayarlar ve menü çubuğu paneli</h2>
+  <p class="q">Ayarlar kendi penceresinde, etiketler ne ayarladığını söylüyor. Panel aynı cümleyle başlıyor, pencereyi açmadan durumu görüyorsun.</p>
+  <div class="duo">
+    <div class="set">
+      <div class="tabs"><div class="lights"><i></i><i></i><i></i></div><span>Genel</span><span class="on">Sınırlar</span><span>Komutlar</span><span>Fan</span></div>
+      <div class="form">
+        <div><h5>Bellek</h5><div class="group">
+          <div class="row"><div>Kuyruk işleri en çok ne kadar bellek kullansın<small>Açık uygulamalara yer kalsın diye</small></div><div class="sl"><i></i><span>8 GB</span></div></div>
+          <div class="row"><div>İlk kez koşan işe ayrılan bellek<small>Sıra, gerçek kullanımı ilk koşudan sonra öğrenir</small></div><span class="stp">2,0 GB</span></div>
+        </div></div>
+        <div><h5>Aynı anda en çok</h5><div class="group">
+          <div class="row"><div>Test ve derleme</div><span class="stp">2</span></div>
+          <div class="row"><div>Tarayıcı testi<small>Her biri ayrı bir Chrome açar</small></div><span class="stp">1</span></div>
+          <div class="row"><div>Sanal makine</div><span class="stp">1</span></div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="pop">
+      <div class="state"><span class="dot warn"></span><div><b>Bellek dar, bir iş yer bekliyor</b><span>3,2 GB yer var</span></div></div>
+      <div><div class="mem" style="height:10px"><i class="a" style="width:60%"></i><i class="j" style="width:20%"></i></div></div>
+      <div class="three">
+        <div class="stat"><span class="l">İşlemci</span><span class="n">%42</span></div>
+        <div class="stat"><span class="l">Sıcaklık</span><span class="n">71 °C</span></div>
+        <div class="stat"><span class="l">Fan</span><span class="n">3 480</span></div>
+      </div>
+      <div class="seg" style="margin:0"><span class="on">Otomatik</span><span>Sessiz</span><span>Dengeli</span><span>Tam güç</span></div>
+      <hr>
+      <div>
+        <div class="lbl">Koşuyor</div>
+        <div class="pj"><span class="ic run"></span><b>go test <span>· panel</span></b><em>1,9 GB</em></div>
+        <div class="pj"><span class="ic run"></span><b>Playwright <span>· mobil</span></b><em>1,3 GB</em></div>
+      </div>
+      <div>
+        <div class="lbl">Bekliyor</div>
+        <div class="pj"><span class="ic">1</span><b>vue-tsc <span>· panel</span></b><em class="why">bellek bekliyor</em></div>
+        <div class="pj"><span class="ic">2</span><b>Playwright <span>· site</span></b><em>sırada</em></div>
+      </div>
+      <hr>
+      <div class="btns" style="margin:0;justify-content:space-between"><span class="btn">Sıra'yı aç</span><span class="btn">Ayarlar…</span></div>
+    </div>
+  </div>
+</section>
+
+</div>

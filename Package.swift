@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "Sira",
+    name: "Headroom",
     platforms: [.macOS("14.0")],
     targets: [
-        .target(name: "SiraCore", path: "Sources/SiraCore"),
-        .executableTarget(name: "sira", dependencies: ["SiraCore"], path: "Sources/sira"),
-        .executableTarget(name: "sira-fan", dependencies: ["SiraCore"], path: "Sources/sira-fan"),
-        .executableTarget(name: "SiraApp", dependencies: ["SiraCore"], path: "Sources/SiraApp"),
-        .testTarget(name: "SiraCoreTests", dependencies: ["SiraCore"], path: "Tests/SiraCoreTests"),
+        .target(name: "HeadroomCore", path: "Sources/HeadroomCore"),
+        .executableTarget(name: "headroom", dependencies: ["HeadroomCore"], path: "Sources/headroom"),
+        .executableTarget(name: "headroom-fan", dependencies: ["HeadroomCore"], path: "Sources/headroom-fan"),
+        .executableTarget(name: "HeadroomApp", dependencies: ["HeadroomCore"], path: "Sources/HeadroomApp"),
+        .testTarget(name: "HeadroomCoreTests", dependencies: ["HeadroomCore"], path: "Tests/HeadroomCoreTests"),
     ]
 )

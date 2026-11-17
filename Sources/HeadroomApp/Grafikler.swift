@@ -32,9 +32,12 @@ struct BaskiGrafigi: View {
 
     private func ust(_ o: [GrafikOrnegi]) -> Double { max(1.6, (o.map(\.deger).max() ?? 0) * 1.1) }
 
+    /// Grafiğin üstünde etikete ayrılan şerit: en yüksek tepe bile bunun altında kalır, "22:17 sıkıştı" çizgiye binmez.
+    private let etiketPayi: CGFloat = 16
+
     private func nokta(_ g: GrafikOrnegi, _ boyut: CGSize, _ ust: Double) -> CGPoint {
         let x = boyut.width * CGFloat(1 - (simdi - g.zaman) / aralik)
-        let y = boyut.height * CGFloat(1 - min(1, g.deger / ust))
+        let y = etiketPayi + (boyut.height - etiketPayi) * CGFloat(1 - min(1, g.deger / ust))
         return CGPoint(x: x, y: min(boyut.height - 1, y))
     }
 
@@ -46,7 +49,7 @@ struct BaskiGrafigi: View {
         cizgi.move(to: CGPoint(x: 0, y: taban + 0.5))
         cizgi.addLine(to: CGPoint(x: boyut.width, y: taban + 0.5))
         ctx.stroke(cizgi, with: .color(Tema.ray))
-        let esik = taban * CGFloat(1 - 1 / ust)
+        let esik = etiketPayi + (taban - etiketPayi) * CGFloat(1 - 1 / ust)
         var kesik = Path()
         kesik.move(to: CGPoint(x: 0, y: esik))
         kesik.addLine(to: CGPoint(x: boyut.width, y: esik))
@@ -89,7 +92,10 @@ struct BaskiGrafigi: View {
                 let p = nokta(z.tepe, g.size, ust(o))
                 Text("\(Metin.saatYalin(z.tepe.zaman)) \(z.kotu == .sikisti ? "sıkıştı" : "zorlandı")")
                     .font(Tema.yazi(10)).foregroundStyle(Tema.y2).fixedSize()
-                    .position(x: min(max(p.x, 44), g.size.width - 44), y: max(6, p.y - 10))
+                    .padding(.horizontal, 4).padding(.vertical, 1)
+                    // Yanındaki daha yüksek bir tepe etiketin altından geçse bile yazı okunur kalsın.
+                    .background(Tema.zemin.opacity(0.85), in: RoundedRectangle(cornerRadius: 3))
+                    .position(x: min(max(p.x, 48), g.size.width - 48), y: max(7, p.y - 9))
             }
         }
     }

@@ -47,7 +47,7 @@ case "gozcu":
 case "durum":
     exit(durum(json: arg.contains("--json")))
 case "projeler":
-    exit(projeler(json: arg.contains("--json")))
+    exit(projeler(json: arg.contains("--json"), taze: arg.contains("--taze")))
 case "baslat":
     guard let id = arg.first else { hata("kullanım: headroom baslat <bilet|fiş>"); exit(2) }
     exit(baslat(id))
@@ -109,7 +109,7 @@ default:
       headroom duraklat <fiş>       koşan işin süreç ağacını duraklatır (SIGSTOP)
       headroom devam <fiş>          duraklatılan işi devam ettirir (SIGCONT)
       headroom kural [listele|ekle|sil]  bu Mac'te koşmayan komutlar (ekle <komut> [--proje klasör] [--mesaj metin])
-      headroom projeler [--json]    klasör kökü başına bellek ayak izi
+      headroom projeler [--json] [--taze]  klasör kökü başına bellek ayak izi
       headroom kanca                Claude Code PreToolUse hook'u (elle çağrılmaz)
       headroom al <bilet>           slot bekler (hook'un eklediği komut); --son <kod> çıkış kodunu yazar
     Bellek tahmini komutta bildirilebilir: HEADROOM_BELLEK=6G <komut>.

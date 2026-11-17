@@ -12,7 +12,9 @@ import HeadroomCore
 /// `sikisma.kalan`, `sikisma.zorlanmaBaslangic`, `sikisma.zorlanmaSakinSiden`; `sikisma.sikisiyor` yalnız ağır kademedir
 /// (eskisi gibi); `sikisma.esik` yeni eşikleri içerir; `sikisma.sakinSiden` ağırdan iniş sayacıdır; `nedenTuru` yeni
 /// değerler `zorlaniyor`, `zorlanmaBuyuk`; `sikisma.hizlar.swapout` ağır kademede kullanılır.
-let DURUM_SEMA_SURUMU = 4
+/// 5: her biletta `kok` (çalışma kökü; `projeler --json` içindeki `kok` ile aynı fonksiyondan, `Projeler.isKoku`), `kuyrukDisi[]`
+/// satırlarında `kok` (sürecin klasöründen, `Projeler.projeKoku`); kök bulunamazsa alan yazılmaz.
+let DURUM_SEMA_SURUMU = 5
 
 /// `headroom durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
 func durum(json: Bool) -> Int32 {
@@ -38,6 +40,7 @@ func durum(json: Bool) -> Int32 {
     let s = makine.sikisma
 
     if json {
+        var kokOnbellek: [String: String?] = [:]
         func sozluk(_ b: Bilet) -> [String: Any] {
             var d: [String: Any] = [
                 "id": b.id, "fis": b.fis, "gise": b.gise ?? 0, "sinif": b.sinif, "oturum": b.oturum, "komut": b.ozet,
@@ -61,6 +64,7 @@ func durum(json: Bool) -> Int32 {
             }
             if let v = b.duraklatmaSayisi, v > 0 { d["duraklatmaSayisi"] = v; d["duraklatmaSn"] = Int(b.duraklatmaToplam ?? 0) }
             for (k, v) in Kuyruk.kimlikAlanlari(b) { d[k] = v }
+            if let k = Projeler.isKoku(komut: b.komut, cwd: b.cwd, onbellek: &kokOnbellek) { d["kok"] = k }
             return d
         }
         let bekleyenler: [[String: Any]] = g.bekleyenler.map { b in
@@ -102,8 +106,12 @@ func durum(json: Bool) -> Int32 {
             "sikisma": sikisma,
             "duraklatilan": g.kosanlar.filter(\.duraklatildi).count, "retKuraliSayisi": ayar.retKurallari.count,
             "kosanlar": g.kosanlar.map(sozluk), "bekleyenler": bekleyenler, "rezerveler": g.rezerveler.map(sozluk),
-            "kuyrukDisi": disIsler.map { ["pid": Int($0.pid), "ad": $0.ad, "komut": $0.komut,
-                                          "bellekMB": Int($0.bellek / 1_048_576), "sure": Int(an - $0.baslangic)] },
+            "kuyrukDisi": disIsler.map { d -> [String: Any] in
+                var s: [String: Any] = ["pid": Int(d.pid), "ad": d.ad, "komut": d.komut,
+                                        "bellekMB": Int(d.bellek / 1_048_576), "sure": Int(an - d.baslangic)]
+                if let c = Projeler.cwd(d.pid), let k = Projeler.projeKoku(c, onbellek: &kokOnbellek) { s["kok"] = k }
+                return s
+            },
         ]
         if let veri = try? JSONSerialization.data(withJSONObject: cikti, options: [.prettyPrinted, .sortedKeys]) {
             FileHandle.standardOutput.write(veri + Data("\n".utf8))

@@ -9,6 +9,12 @@ public struct ProjeSureci: Equatable, Sendable {
     public var komut: String
 }
 
+/// Bir Claude oturumunun süreç ağacının toplam ayak izi.
+public struct OturumAyrinti: Equatable, Sendable {
+    public var ad: String
+    public var mb: Int
+}
+
 /// Klasör kökü (git deposu; worktree'ler ana depoya bağlı) başına toplam bellek ayak izi.
 public struct ProjeOzeti: Equatable, Sendable {
     public var kok: String
@@ -18,6 +24,8 @@ public struct ProjeOzeti: Equatable, Sendable {
     public var enBuyukler: [ProjeSureci]
     /// O kökte çalışan Claude oturumlarının adları.
     public var oturumlar: [String]
+    /// Oturum başına toplam ayak izi (Claude sürecinin ağacı); büyükten küçüğe.
+    public var oturumAyrinti: [OturumAyrinti]
     /// O kökte koşan kuyruk işlerinin fişleri.
     public var kuyrukIsleri: [String]
 }
@@ -70,7 +78,7 @@ public enum Projeler {
     /// sunucunun açtığı yardımcılar projeye sayılsın diye). Ev klasörü ve `/` kök sayılmaz.
     public static func grupla(surecler: [Int32: Surec], kendiKoku: [Int32: String], oturumlar: [Int32: Oturum] = [:],
                               kuyruk: [(pid: Int32, fis: String)] = [], komut: (Int32) -> String = { _ in "" },
-                              enCok: Int = 3) -> [ProjeOzeti] {
+                              enCok: Int = 5) -> [ProjeOzeti] {
         var bellek: [Int32: String?] = [:]
         func kok(_ pid: Int32, _ derinlik: Int) -> String? {
             if let k = bellek[pid] { return k }
@@ -92,7 +100,23 @@ public enum Projeler {
             toplamlar[k] = t
         }
         var oturumAdlari: [String: [String]] = [:]
-        for (pid, o) in oturumlar { if let k = kok(pid, 0) { oturumAdlari[k, default: []].append(o.ad) } }
+        var oturumAyrintilari: [String: [OturumAyrinti]] = [:]
+        var cocuklar: [Int32: [Int32]] = [:]
+        if !oturumlar.isEmpty { for (pid, s) in surecler where s.ppid != pid { cocuklar[s.ppid, default: []].append(pid) } }
+        for (pid, o) in oturumlar {
+            guard let k = kok(pid, 0) else { continue }
+            oturumAdlari[k, default: []].append(o.ad)
+            // Oturumun ağacı: kendisi ve bütün torunları (başka klasörde çalışanlar dahil).
+            var toplam: UInt64 = 0
+            var sira = [pid]
+            var gezilen = Set<Int32>()
+            while let p = sira.popLast(), gezilen.count < 5000 {
+                guard gezilen.insert(p).inserted else { continue }
+                toplam += surecler[p]?.bellek ?? 0
+                sira.append(contentsOf: cocuklar[p] ?? [])
+            }
+            oturumAyrintilari[k, default: []].append(OturumAyrinti(ad: o.ad, mb: Int(toplam / 1_048_576)))
+        }
         var kuyrukFisleri: [String: [String]] = [:]
         for q in kuyruk { if let k = kok(q.pid, 0) { kuyrukFisleri[k, default: []].append(q.fis) } }
         return toplamlar.map { kok, t in
@@ -100,19 +124,43 @@ public enum Projeler {
                 .prefix(enCok).map { ProjeSureci(pid: $0.pid, ad: $0.ad, mb: Int($0.bellek / 1_048_576), komut: komut($0.pid)) }
             return ProjeOzeti(kok: kok, ad: (kok as NSString).lastPathComponent, toplamMB: Int(t.bayt / 1_048_576),
                               surecSayisi: t.adet, enBuyukler: Array(buyukler), oturumlar: (oturumAdlari[kok] ?? []).sorted(),
+                              oturumAyrinti: (oturumAyrintilari[kok] ?? []).sorted { $0.mb == $1.mb ? $0.ad < $1.ad : $0.mb > $1.mb },
                               kuyrukIsleri: (kuyrukFisleri[kok] ?? []).sorted())
         }
         .sorted { $0.toplamMB == $1.toplamMB ? $0.kok < $1.kok : $0.toplamMB > $1.toplamMB }
     }
 
-    /// Makinedeki bütün süreçleri okuyup projelere böler. Yan etkisiz: hiçbir dosyaya yazmaz.
-    public static func olc(kosanlar: [Bilet] = [], enCok: Int = 3) -> [ProjeOzeti] {
-        let surecler = Surecler.hepsi()
+    /// Bir klasörün proje kökü: `projeler --json`'daki `kok` ile `durum --json`'daki `kok` hep bu fonksiyondan gelir.
+    /// Ev klasörü, `/` ve depo dışı klasörler kök sayılmaz (nil).
+    public static func projeKoku(_ klasor: String, onbellek: inout [String: String?]) -> String? {
         let ev = (NSHomeDirectory() as NSString).standardizingPath
+        let c = (klasor as NSString).standardizingPath
+        guard !c.isEmpty, c != "/", c != ev, let k = depoKoku(c, onbellek: &onbellek), k != ev else { return nil }
+        return k
+    }
+
+    /// Bir işin (bilet) proje kökü: komuttaki son `cd`, yoksa oturumun klasörü (`Tahminci.kok` ile aynı klasör seçimi).
+    public static func isKoku(komut: String, cwd: String, onbellek: inout [String: String?]) -> String? {
+        projeKoku(Siniflandirici.calismaKlasoru(tara: Siniflandirici.sadeKabuk(komut), cwd: cwd), onbellek: &onbellek)
+    }
+
+    /// `projeler --json` şemasındaki tek proje.
+    public static func sozluk(_ p: ProjeOzeti) -> [String: Any] {
+        ["kok": p.kok, "ad": p.ad, "toplamMB": p.toplamMB, "surecSayisi": p.surecSayisi,
+         "oturumlar": p.oturumlar, "oturumAyrinti": p.oturumAyrinti.map { ["ad": $0.ad, "mb": $0.mb] },
+         "kuyrukIsleri": p.kuyrukIsleri,
+         "enBuyukler": p.enBuyukler.map { ["pid": Int($0.pid), "ad": $0.ad, "mb": $0.mb, "komut": $0.komut] }]
+    }
+
+    /// Makinedeki bütün süreçleri okuyup projelere böler. Yan etkisiz: hiçbir dosyaya yazmaz.
+    public static func olc(kosanlar: [Bilet] = [], enCok: Int = 5) -> [ProjeOzeti] {
+        let surecler = Surecler.hepsi()
+        let ben = getuid()
         var onbellek: [String: String?] = [:]
         var kendi: [Int32: String] = [:]
-        for pid in surecler.keys {
-            guard let c = cwd(pid), c != "/", c != ev, let k = depoKoku(c, onbellek: &onbellek), k != ev else { continue }
+        for (pid, s) in surecler where s.uid == ben {
+            // Başka kullanıcının sürecinin klasörü zaten okunamaz; sistem süreçleri için boşuna sistem çağrısı yapma.
+            guard let c = cwd(pid), let k = projeKoku(c, onbellek: &onbellek) else { continue }
             kendi[pid] = k
         }
         return grupla(surecler: surecler, kendiKoku: kendi, oturumlar: Oturumlar.oku(),

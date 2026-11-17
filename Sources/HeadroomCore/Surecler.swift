@@ -11,6 +11,8 @@ public struct Surec: Sendable {
     /// Gerçek bellek ayak izi; swap'a itilmiş kısım dahil. `ps` RSS bunu göstermez.
     public var bellek: UInt64
     public var baslangic: Double
+    /// Sürecin sahibi (gerçek kullanıcı kimliği). Eski çağıranlar için varsayılan 0.
+    public var uid: UInt32 = 0
 }
 
 public enum Surecler {
@@ -114,7 +116,7 @@ public enum Surecler {
             }
             let t = kp.kp_proc.p_un.__p_starttime
             sonuc[pid] = Surec(pid: pid, ppid: kp.kp_eproc.e_ppid, ad: ad, yol: yol, cpuNs: cpu, bellek: bellek,
-                               baslangic: Double(t.tv_sec))
+                               baslangic: Double(t.tv_sec), uid: kp.kp_eproc.e_ucred.cr_uid)
         }
         return sonuc
     }

@@ -132,29 +132,6 @@ public struct FanDurumu: Sendable, Equatable {
     }
 }
 
-public enum FanKipi: String, Codable, CaseIterable, Sendable {
-    case oto, sessiz, dengeli, tam
-
-    public var ad: String {
-        switch self {
-        case .oto: return "Otomatik"
-        case .sessiz: return "Sessiz"
-        case .dengeli: return "Dengeli"
-        case .tam: return "Tam güç"
-        }
-    }
-
-    /// Bu kipin istediği hız; `oto` için nil (Mac karar verir).
-    public func hedef(enAz: Double, enCok: Double) -> Double? {
-        switch self {
-        case .oto: return nil
-        case .sessiz: return enAz
-        case .dengeli: return ((enAz + (enCok - enAz) * 0.38) / 100).rounded() * 100
-        case .tam: return enCok
-        }
-    }
-}
-
 public enum Fan {
     /// İşlemci sıcaklığı anahtarları; model modele değişir, okunabilenlerin en yükseği alınır.
     static let sicaklikAnahtarlari = ["Tp01", "Tp05", "Tp09", "Tp0D", "Tp0X", "Tp0b", "Tp0f", "Tp0j", "Tp0n", "Tp0T",
@@ -188,6 +165,27 @@ public enum Fan {
 
     /// Yardımcı kurulu mu ve yönetici yetkisiyle çalışacak mı (sahibi root, setuid biti açık)?
     public static var yardimciKurulu: Bool { yetkili(kurulumYolu) || yetkili(eskiYol) }
+
+    /// Bu uygulamayla gelen yardımcının sürümü; `headroom-fan surum` bunu basar. Yardımcının davranışı değişince artar.
+    /// 1: ilk sürüm (`surum` alt komutu yok). 2: elle kipi gecikmeli doğrulanır, `Ftst` olmayan Mac'te de beklenir.
+    public static let yardimciSurumu = 2
+
+    /// Kurulu yardımcının sürümü: `surum` alt komutunu tanımayan (eski) yardımcı için 1, çalıştırılamazsa nil.
+    /// Eski adla kurulu `sira-fan` her zaman 1'dir.
+    public static func kuruluSurum(_ yol: String = yardimciYolu) -> Int? {
+        guard yetkili(yol) else { return nil }
+        if yol == eskiYol { return 1 }
+        let s = Process()
+        s.executableURL = URL(fileURLWithPath: yol)
+        s.arguments = ["surum"]
+        let cikti = Pipe()
+        s.standardOutput = cikti
+        s.standardError = FileHandle.nullDevice
+        guard (try? s.run()) != nil else { return nil }
+        s.waitUntilExit()
+        let metin = String(data: cikti.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return s.terminationStatus == 0 ? Int(metin.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1 : 1
+    }
 
     static func yetkili(_ yol: String) -> Bool {
         guard let oz = try? FileManager.default.attributesOfItem(atPath: yol),

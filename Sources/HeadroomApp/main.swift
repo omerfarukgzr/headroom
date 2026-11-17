@@ -8,7 +8,7 @@ MainActor.assumeIsolated {
     func deger(_ ad: String) -> String? { arg.firstIndex(of: ad).flatMap { $0 + 1 < arg.count ? arg[$0 + 1] : nil } }
 
     // `HeadroomApp --resim dosya.png --ekran genel|isler|gecmis|gecmis-tum|ayarlar-genel|ayarlar-sinirlar|ayarlar-komutlar|ayarlar-fan|menu
-    //   [--ornek dolu|bos|sikisma|kapali] [--donem bugun|dun|hafta] [--boyut 1160x740]`:
+    //   [--ornek dolu|bos|sikisma|kapali] [--donem bugun|dun|hafta] [--boyut 1160x740] [--fan oto|elle|tam|hata|eski|izin|durdu]`:
     // bir ekranı pencere açmadan resme çizer ve çıkar. `--ornek` uydurma veriyle çizer; gerçek kuyruğa dokunmaz.
     // `--ornek` verilmezse `HEADROOM_DIZIN` (yoksa `SIRA_DIZIN`) klasöründen okur ve oraya yazar (temizlik, ölçüm): gerçek klasörün kopyasını ver.
     if let yol = deger("--resim") {
@@ -37,6 +37,8 @@ MainActor.assumeIsolated {
             }
         }
         if let d = deger("--donem").flatMap(GecmisDonem.init(rawValue:)) { durum.gecmisDonem = d }
+        // `--fan oto|elle|tam|hata|eski|izin|durdu`: fan bölümünün halleri (yalnız `--ornek` ile).
+        if ornek != nil, let f = deger("--fan") { durum.ornekFanHali(f) }
         var boyut = NSSize(width: 1160, height: 740)
         if let b = deger("--boyut")?.split(separator: "x").compactMap({ Double($0) }), b.count == 2 {
             boyut = NSSize(width: b[0], height: b[1])

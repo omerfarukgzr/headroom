@@ -118,15 +118,17 @@ struct Bolmeli<T: Hashable>: View {
     var secili: T
     var ad: (T) -> String
     var etkin = true
+    /// Yazı boyu; dar yerde (menü paneli) küçülür.
+    var yazi: CGFloat = 12
     var sec: (T) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(secenekler, id: \.self) { s in
                 Button { sec(s) } label: {
-                    Text(ad(s)).font(Tema.yazi(12, s == secili ? .medium : .regular))
+                    Text(ad(s)).font(Tema.yazi(yazi, s == secili ? .medium : .regular))
                         .foregroundStyle(s == secili ? Tema.y1 : Tema.y2).lineLimit(1)
-                        .frame(maxWidth: .infinity).padding(.vertical, 3).padding(.horizontal, 4)
+                        .frame(maxWidth: .infinity).padding(.vertical, 3).padding(.horizontal, yazi < 12 ? 1 : 4)
                         .background(s == secili ? Tema.bolmeliSecili : Color.clear, in: RoundedRectangle(cornerRadius: 5))
                         .contentShape(Rectangle())
                 }

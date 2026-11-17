@@ -62,7 +62,7 @@ struct GenelBakis: View {
                 OranliSatir(oranlar: [1, 1, 1.5], aralik: 18) {
                     islemci
                     sicaklik
-                    FanOzeti(d: d)
+                    FanDenetimi(d: d)
                 }
             }
         }

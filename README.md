@@ -6,11 +6,11 @@ Parçalar:
 
 - **`headroom` komutu** (`~/.local/bin/headroom`): kuyruğun kendisi. Arka planda çalışan servis yoktur, durum `~/.config/headroom/` altındaki dosyalarda tutulur.
 - **Hook**: Claude Code'un PreToolUse(Bash) hook'u `headroom kanca` çağırır. Komut ağır işse `headroom al <bilet> --bekle N && {⏎<komut>⏎}; headroom al <bilet> --son $?` biçiminde sarılır. Oturumun ve alt ajanların bir şey hatırlaması gerekmez.
-- **Headroom.app** (`~/Applications/Headroom.app`): menü çubuğunda gösterge ve panel (durum cümlesi, bellek çubuğu, işlemci/sıcaklık/fan, fan kipi, koşan ve bekleyen işler, "Headroom'u aç" ve "Ayarlar…"); ana pencere (1160×740, en küçük 1040×640) ve ayrı Ayarlar penceresi (⌘,). Ekranlar veri yapısını değil kullanıcının sorusunu gösterir. Genel bakış ve panel aynı **durum cümlesiyle** başlar ("Mac rahat, işler hemen başlıyor", "Bellek dar, bir iş yer bekliyor", turuncu "Bellek zorlanıyor, işler tek tek başlıyor", kırmızı "Bellek sıkıştı, yeni iş başlamıyor"…; `DurumCumlesi.hesapla`, saf ve testli). Kenar çubuğunda üç ekran, altta kuyruk anahtarı var:
+- **Headroom.app** (`~/Applications/Headroom.app`): menü çubuğunda gösterge ve panel (durum cümlesi, bellek çubuğu, işlemci ve sıcaklık, fan denetimi, koşan ve bekleyen işler, "Headroom'u aç" ve "Ayarlar…"); ana pencere (1160×740, en küçük 1040×640) ve ayrı Ayarlar penceresi (⌘,). Ekranlar veri yapısını değil kullanıcının sorusunu gösterir. Genel bakış ve panel aynı **durum cümlesiyle** başlar ("Mac rahat, işler hemen başlıyor", "Bellek dar, bir iş yer bekliyor", turuncu "Bellek zorlanıyor, işler tek tek başlıyor", kırmızı "Bellek sıkıştı, yeni iş başlamıyor"…; `DurumCumlesi.hesapla`, saf ve testli). Kenar çubuğunda üç ekran, altta kuyruk anahtarı var:
   - **Genel bakış** (Mac şu an nasıl?): durum cümlesi ve olgu satırı; bellek çubuğu (açık uygulamalar, koşan işler, yeni işe yer, swap) ve sıradaki işin notu; en çok yer tutanlar (Claude oturumları tek satır, uygulamalar, koşan kuyruk işleri); son 30 dakikanın bellek baskısı (`olcum.jsonl` + canlı örnekler); işlemci, sıcaklık, fan kipi.
   - **İşler** (ne koşuyor, ne bekliyor, neden?): Koşuyor, Bekliyor, Sıraya girmeden koşan (kapatma düğmesi yok), Az önce biten. Satır başlığı "iş · proje", ikinci satırda oturum başlığı (sondan kırpılır, tamı ipucunda) ve süre ya da düz bir bekleme cümlesi. Sağda seçili işin ayrıntısı: durum, gereken bellek, tahminin dayanağı, yer ("go test bitince 5,1 GB olur"), oturum (başlık, kimlik, alt ajan, pid/tty/transcript), klasör, ham komut; Öne al, Sıradan çıkar, soğumadaki işte Şimdi başlat.
   - **Geçmiş** (bugün ne oldu?): özet sayılar, "Gün boyunca" (yarım saatlik dilimde koşan iş sayısı, altında bellek baskısı şeridi), komut + proje başına özet (ilk 10), "Tek tek bütün işler" listesi. Dönem: Bugün, Dün, Son 7 gün.
-  - **Ayarlar** penceresi: Genel (kuyruk, girişte başlat, bellekten duran işlerin bekletilmesi), Sınırlar (bellek tavanı, ilk kez koşan işe ayrılan bellek, aynı anda en çok, işlemci; İleri: zorlanma ve sıkışma eşikleri), Komutlar (tür başına komut listesi, ekleme, komut dene), Fan (kip, yönetici izni).
+  - **Ayarlar** penceresi: Genel (kuyruk, girişte başlat, bellekten duran işlerin bekletilmesi), Sınırlar (bellek tavanı, ilk kez koşan işe ayrılan bellek, aynı anda en çok, işlemci; İleri: zorlanma ve sıkışma eşikleri), Komutlar (tür başına komut listesi, ekleme, komut dene), Fan (kip, Sessiz/Dengeli/Tam güç devirleri, yönetici izni ve yardımcı güncellemesi).
 - **`headroom-fan`**: fan hızını değiştiren küçük yardımcı. Kullanıcı pencerede "İzin ver" deyince `/usr/local/libexec/headroom-fan` olarak, sahibi root ve setuid bitiyle kurulur. Eski adla kurulmuş `/usr/local/libexec/sira-fan` varsa ve yenisi yoksa uygulama onu kullanır (yeniden izin istemez).
 
 Tasarım ayrı durur: `~/Developer/kisisel/sira-tasarim/masaustu` (ad değişikliğinden önceki klasör adı; tuval linki README'sinde). Renkler, 4 pt boşluk ızgarası ve ölçüler `Sources/HeadroomApp/Tema.swift` içindedir; metin ve vurgu renkleri AppKit'in anlamsal renkleridir. Görünüm yerel macOS dilindedir (nötr koyu gri, tek mavi vurgu, renk yalnız durum için; liste ekranları kenardan kenara tablo, durum ekranları Sistem Ayarları gibi gruplu bölüm; arayüz şartnamesi 17 Kas 2026). Tek tema vardır (koyu). Ekranda "gişe" ve "fiş" sözleri geçmez; bu sözler yalnız aşağıdaki işleyiş anlatımında ve `headroom durum` çıktısında kalır.
@@ -144,7 +144,8 @@ Günlük (`gunluk.jsonl`) `bitti` satırı: `cikis`, `sinyal`, `bitis` (`basaril
 | `sakinSure` | 15 | Ölçümler kademenin altına indikten sonra kademenin inmesi için geçmesi gereken sn |
 | `hizPenceresi` | 10 | Hızların ortalandığı pencere (sn) |
 | `buyukIsOnceligi` | 600 | Belleğe sığmadan bu kadar bekleyen iş arkasındakilerin önünü keser (sn) |
-| `fanKipi` | oto | oto, sessiz, dengeli, tam |
+| `fanKipi` | oto | oto, sessiz, dengeli, tam, elle |
+| `fanDevirleri` | {} | `sessiz`, `dengeli`, `tam`, `elle` (devir/dk); boş alan varsayılanı alır |
 | `ekKomutlar` | {} | Tür başına kullanıcının eklediği komutlar, düz metin: `{"agir": ["deno test"]}` |
 | `ekDesenler` | {} | Tür başına ek regex (ileri kullanım) |
 | `onBekleme` | 45 | Ön plandaki komutun sırada bekleme süresi (sn) |
@@ -179,10 +180,15 @@ Günlük (`gunluk.jsonl`) `bitti` satırı: `cikis`, `sinyal`, `bitis` (`basaril
 
 ## Fan
 
-Okumak serbesttir, yazmak yönetici yetkisi ister. `headroom-fan` yalnız iki şey yapar: `oto` (fanı Mac'e geri verir) ve `rpm <devir>` (fanın en az–en çok aralığına sıkıştırarak sabitler). Uygulama:
+Okumak serbesttir, yazmak yönetici yetkisi ister. `headroom-fan` yalnız şunları yapar: `oto` (fanı Mac'e geri verir), `rpm <devir>` (fanın en az–en çok aralığına sıkıştırarak sabitler) ve `surum` (sürümünü basar; SMC'ye dokunmaz).
 
-- Sessiz ve Dengeli kipindeyken sıcaklık 90 °C'yi geçerse fanı otomatiğe alır.
-- Çıkarken fanı otomatiğe alır; açılışta seçili kipi yeniden uygular.
+`rpm` yazdıktan sonra kipin tuttuğunu 200 ms'de bir geri okuyarak doğrular (`FanDogrulama`, saf ve testli): SMC yazmayı kendi döngüsünde uygular, hemen sonraki okuma eski değeri gösterebilir. `F0Md` elle ve `F0Tg` hedefte (ya da `F0Ac` hedefe gelmiş) ise tuttu sayılır; saniyede bir yeniden yazılır, en çok 8 sn beklenir. Tutmazsa fan Otomatik'e geri verilir ve hata döner. `Ftst` (test kipi) olan modellerde ikinci yazmadan itibaren açılır; M2 / macOS 27'de bu anahtar yoktur. Eski yardımcı (sürüm 1) tek okumayla karar verdiği için fan elle kipe geçtiği halde "elle kipine geçmedi" diyebiliyordu; uygulama eski yardımcıyı `surum` ile tanır (eski ad `sira-fan` her zaman eskidir) ve "Yardımcıyı güncelle" gösterir.
+
+Kipler: Otomatik, Sessiz, Dengeli, Tam güç, Elle. Hazır seviyelerin devri Ayarlar → Fan'da değişir (`fanDevirleri`; boşsa Sessiz en az, Dengeli aralığın %38'i, Tam güç en çok). Genel bakıştaki ve menü panelindeki sürgü bırakılınca kip Elle olur ve o devir uygulanır. Uygulama:
+
+- Sessiz, Dengeli ve Elle kipindeyken sıcaklık 90 °C'yi geçerse fanı otomatiğe alır (Tam güç'e uygulanmaz).
+- Kipi korur: elle bir kip seçiliyken fan kendiliğinden otomatiğe dönerse en çok 30 sn'de bir yeniden uygular; art arda 3 denemede tutmazsa durur ve bunu gösterir (`FanKoruma`, saf ve testli).
+- Çıkarken fanı otomatiğe alır; açılışta seçili kipi yeniden uygular. `--resim` ile çizerken yardımcıyı hiç çağırmaz.
 
 Uygulama çökerse fan elle kipinde kalabilir; `headroom-fan oto` ya da uygulamayı yeniden açıp Otomatik'i seçmek düzeltir. Kaldırmak için: `sudo rm /usr/local/libexec/headroom-fan` (eski adla kurulduysa `/usr/local/libexec/sira-fan`).
 

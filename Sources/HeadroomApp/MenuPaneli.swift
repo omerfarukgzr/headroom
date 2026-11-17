@@ -1,8 +1,8 @@
 import HeadroomCore
 import SwiftUI
 
-/// Menü çubuğundaki simgeye tıklayınca açılan panel (320): durum cümlesi, bellek çubuğu, işlemci/sıcaklık/fan,
-/// fan kipi, koşan ve bekleyen işler; altta "Headroom'u aç" ve "Ayarlar…".
+/// Menü çubuğundaki simgeye tıklayınca açılan panel (320): durum cümlesi, bellek çubuğu, işlemci ve sıcaklık,
+/// fan denetimi (genel bakışınkinin sıkı hali), koşan ve bekleyen işler; altta "Headroom'u aç" ve "Ayarlar…".
 struct MenuPaneli: View {
     @ObservedObject var d: Durum
     var pencereyiAc: () -> Void
@@ -19,13 +19,10 @@ struct MenuPaneli: View {
                 Istatistik(etiket: "İşlemci", deger: Metin.yuzde(d.makine.islemci), boyut: 16).frame(maxWidth: .infinity, alignment: .leading)
                 Istatistik(etiket: "Sıcaklık", deger: d.fan.sicaklik > 0 ? "\(Int(d.fan.sicaklik.rounded())) °C" : "–", boyut: 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Istatistik(etiket: "Fan", deger: d.fan.varMi ? Metin.binlik(d.fan.hiz) : "–", boyut: 16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if d.fan.varMi {
-                FanKipiSecimi(d: d)
-                if !d.fanYardimci || d.fanHata != nil { FanNotu(d: d) }
-            }
+            Ayrac()
+            // Fan, pencerenin genel bakışındaki bileşenin sıkı hali; devir sayısı burada.
+            FanDenetimi(d: d, siki: true)
             if d.ayarlar.etkin, !(d.gorunum.kosanlar.isEmpty && d.gorunum.bekleyenler.isEmpty && d.gorunum.rezerveler.isEmpty) {
                 Ayrac()
                 isler

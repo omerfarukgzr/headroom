@@ -32,8 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
         anaMenuyuKur()
         yenile(zorla: true)
-        // Uygulama fan elle kipindeyken kapanmış olabilir: seçili kip yeniden uygulanır.
-        if durum.ayarlar.fanKipi != .oto { durum.fanUygula() }
+        // Seçili kip ilk ölçümde `fanKoru` ile uygulanır; burada yalnız kurulu yardımcının sürümüne bakılır.
+        durum.fanSurumuDenetle()
         zamanlayici = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.yenile(zorla: false) }
         }

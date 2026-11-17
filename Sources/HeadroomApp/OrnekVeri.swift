@@ -162,9 +162,42 @@ extension Durum {
         var f = FanDurumu()
         f.varMi = true
         f.hiz = sicak ? 5_820 : 3_480
-        f.enAz = 1_200
-        f.enCok = 7_200
+        f.enAz = 1_199
+        f.enCok = 7_199
         f.sicaklik = sicak ? 86 : 71
         return f
+    }
+
+    /// `--fan oto|elle|tam|hata|eski|izin|durdu`: fan bölümünün halleri (örnek veriyle).
+    func ornekFanHali(_ hal: String) {
+        switch hal {
+        case "elle":
+            ayarlar.fanKipi = .elle
+            ayarlar.fanDevirleri.elle = 3_000
+            fan.elle = true
+            fan.hiz = 3_012
+        case "tam":
+            ayarlar.fanKipi = .tam
+            fan.elle = true
+            fan.hiz = 7_147
+        case "hata":
+            ayarlar.fanKipi = .tam
+            fan.hiz = 4_532
+            fanHata = "fan elle kipine geçmedi; fan Otomatik'e geri verildi"
+        case "eski":
+            ayarlar.fanKipi = .tam
+            fan.elle = true
+            fan.hiz = 7_147
+            fanYardimciEski = true
+            fanHata = "fan elle kipine geçmedi (bu modelde desteklenmiyor olabilir)"
+        case "izin":
+            fanYardimci = false
+        case "durdu":
+            ayarlar.fanKipi = .dengeli
+            fan.hiz = 2_480
+            fanKoruma.durdu = true
+        default:
+            ayarlar.fanKipi = .oto
+        }
     }
 }

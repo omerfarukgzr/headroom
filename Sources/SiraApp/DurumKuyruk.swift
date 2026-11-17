@@ -17,7 +17,8 @@ extension Bilet {
 }
 
 extension Durum {
-    var baski: BaskiSeviyesi { makine.sikisma.baski(ayarlar, basinc: makine.basinc) }
+    /// Bellek baskısı: kapı da gösterge de buna bakar (`SikismaDurumu.baski`).
+    var baski: BaskiSeviyesi { makine.sikisma.baski(basinc: makine.basinc) }
 
     var bellekDurumu: BellekDurumu {
         BellekDurumu.hesapla(kosanlar: gorunum.kosanlar, ayar: ayarlar, olcum: makine.kabulOlcumu)
@@ -32,11 +33,8 @@ extension Durum {
 
     var bekleyenSayisi: Int { gorunum.bekleyenler.count + gorunum.rezerveler.count }
 
-    /// Sakinlik sayacında kalan saniye; sayaç işlemiyorsa nil.
-    var sakinKalan: Int? {
-        guard makine.sikisma.sikisiyor, let k = makine.sikisma.sakinSiden else { return nil }
-        return max(0, ayarlar.sakinSure - Int(simdi - k))
-    }
+    /// Baskının bir alt kademeye inmesine kalan saniye; sayaç işlemiyorsa nil.
+    var sakinKalan: Int? { makine.basinc >= 4 ? nil : makine.sikisma.kalan(ayarlar, simdi: simdi) }
 
     func sogumada(_ b: Bilet) -> Bool { b.sogumada(simdi) }
 
@@ -52,6 +50,8 @@ extension Durum {
         g.bellekBekleyen = bellekte.count
         g.bellekIstekMB = bellekte.first?.tahmin(ayarlar)
         g.sikisiyor = makine.sikisma.sikisiyor
+        g.zorlaniyor = baski == .zorlaniyor
+        g.zorlanmaSinirMB = ayarlar.zorlanmaEnBuyukMB
         g.basincKritik = makine.basinc >= 4
         g.sakinKalan = sakinKalan
         g.islemciYuzde = makine.islemciKullanici
@@ -106,13 +106,14 @@ extension Durum {
         g.sogumaSayisi = ayarlar.sogumaSayisi
         g.islemciYuzde = makine.islemciKullanici
         g.sakinKalan = sakinKalan
+        g.zorlanmaSinirMB = ayarlar.zorlanmaEnBuyukMB
         return BeklemeCumlesi.kisa(g)
     }
 
     /// Bellek ya da soğuma yüzünden bekleyen işin nedeni turuncu yazılır.
     func beklemeRenk(_ b: Bilet) -> Color {
         switch beklemeTuru(b) {
-        case .bellek, .buyukIs, .soguma, .sikisma, .basinc, .onay: return Tema.turuncu
+        case .bellek, .buyukIs, .soguma, .sikisma, .basinc, .onay, .zorlaniyor, .zorlanmaBuyuk: return Tema.turuncu
         default: return Tema.y2
         }
     }
@@ -129,6 +130,7 @@ extension Durum {
         case .bellek, .buyukIs: return "bellek bekliyor"
         case .soguma: return b.sogumaSonu.map { "\(Metin.kisaSure($0 - simdi)) sonra" } ?? "bekletiliyor"
         case .sikisma, .basinc: return "bellek sıkıştı"
+        case .zorlaniyor, .zorlanmaBuyuk: return "bellek zorlanıyor"
         case .islemci: return "işlemci dolu"
         case .ayniIs: return "aynı iş koşuyor"
         case .onay: return "onay bekliyor"

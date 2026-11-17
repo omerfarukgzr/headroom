@@ -87,7 +87,7 @@ struct BaskiGrafigi: View {
         if let z = sonZorlanma(o) {
             GeometryReader { g in
                 let p = nokta(z.tepe, g.size, ust(o))
-                Text("\(Metin.saatYalin(z.tepe.zaman)) \(z.kotu == .thrashing ? "sıkıştı" : "zorlandı")")
+                Text("\(Metin.saatYalin(z.tepe.zaman)) \(z.kotu == .sikisti ? "sıkıştı" : "zorlandı")")
                     .font(Tema.yazi(10)).foregroundStyle(Tema.y2).fixedSize()
                     .position(x: min(max(p.x, 44), g.size.width - 44), y: max(6, p.y - 10))
             }

@@ -116,13 +116,13 @@ final class EkranTests: XCTestCase {
         let metin = """
         {"zaman":100,"swapin":3000,"decomp":10,"sikisma":true,"odaMB":4000}
         bozuk
-        {"zaman":160,"swapin":1300,"decomp":0,"sikisma":false}
+        {"zaman":160,"swapin":2600,"decomp":0,"sikisma":false}
         {"zaman":220,"swapin":10,"decomp":10,"sikisma":false}
         """
         let k = OlcumGecmisi.coz(metin)
         XCTAssertEqual(k.count, 3)
         let a = Ayarlar()
-        XCTAssertEqual(k.map { $0.baski(a) }, [.thrashing, .zorlaniyor, .sakin])
+        XCTAssertEqual(k.map { $0.baski(a) }, [.sikisti, .zorlaniyor, .sakin])
         XCTAssertEqual(k[0].oran(a), 1.2, accuracy: 0.001)
         XCTAssertEqual(k[0].odaMB, 4000)
     }

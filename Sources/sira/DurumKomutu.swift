@@ -8,7 +8,11 @@ import SiraCore
 /// `oturum` artık alt ajan türünü içermez.
 /// 3: `kosanlar` duraklatılmış işleri de içerir (`duraklatildi`, `duraklatma`); `nedenTuru` yeni değer `onay`; yeni alanlar
 /// `arkaPlan`, `onay`, `duraklatmaSayisi`, `duraklatmaSn`; üstte `duraklatilan`, `retKuraliSayisi`.
-let DURUM_SEMA_SURUMU = 3
+/// 4: iki kademeli kapı. `sikisma.kademe` (`sakin` | `zorlaniyor` | `sikisti`; kritik basınç da `sikisti`), `sikisma.anlik`,
+/// `sikisma.kalan`, `sikisma.zorlanmaBaslangic`, `sikisma.zorlanmaSakinSiden`; `sikisma.sikisiyor` yalnız ağır kademedir
+/// (eskisi gibi); `sikisma.esik` yeni eşikleri içerir; `sikisma.sakinSiden` ağırdan iniş sayacıdır; `nedenTuru` yeni
+/// değerler `zorlaniyor`, `zorlanmaBuyuk`; `sikisma.hizlar.swapout` ağır kademede kullanılır.
+let DURUM_SEMA_SURUMU = 4
 
 /// `sira durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
 func durum(json: Bool) -> Int32 {
@@ -72,8 +76,11 @@ func durum(json: Bool) -> Int32 {
             return d
         }
         var sikisma: [String: Any] = ["sikisiyor": s.sikisiyor, "olculdu": s.olculdu, "aciklama": s.aciklama(ayar, simdi: an),
-                                      "esik": ["swapinKapat": ayar.swapinKapat, "swapinAc": ayar.swapinAc,
-                                               "decompKapat": ayar.decompKapat, "decompAc": ayar.decompAc,
+                                      "kademe": s.baski(basinc: makine.basinc).rawValue, "anlik": s.anlik.rawValue,
+                                      "esik": ["swapinKapat": ayar.swapinKapat, "decompKapat": ayar.decompKapat,
+                                               "agirSwapin": ayar.agirSwapin, "agirSwapout": ayar.agirSwapout,
+                                               "agirDecomp": ayar.agirDecomp, "zorlanmaEnBuyukMB": ayar.zorlanmaEnBuyukMB,
+                                               "swapinAc": ayar.swapinAc, "decompAc": ayar.decompAc,
                                                "sakinSure": ayar.sakinSure]]
         if let h = s.hizlar {
             sikisma["hizlar"] = ["swapin": Int(h.swapin), "swapout": Int(h.swapout), "decomp": Int(h.decomp),
@@ -81,6 +88,9 @@ func durum(json: Bool) -> Int32 {
         }
         if let v = s.baslangic { sikisma["baslangic"] = Int(v) }
         if let v = s.sakinSiden { sikisma["sakinSiden"] = Int(v) }
+        if let v = s.zorlanmaBaslangic { sikisma["zorlanmaBaslangic"] = Int(v) }
+        if let v = s.zorlanmaSakinSiden { sikisma["zorlanmaSakinSiden"] = Int(v) }
+        if let v = s.kalan(ayar, simdi: an) { sikisma["kalan"] = v }
         let cikti: [String: Any] = [
             "surum": DURUM_SEMA_SURUMU,
             "etkin": ayar.etkin, "kapiAcik": kapi.acik, "neden": kapi.neden,
@@ -106,9 +116,13 @@ func durum(json: Bool) -> Int32 {
         + "bellek %\(makine.bellekDolu) dolu, swap \(Bicim.bellek(makine.swapKullanilan)), basınç \(makine.basinc)")
     print("Bellek: çalışma odası \(Bicim.mb(bd.odaMB)), tavan \(Bicim.mb(bd.tavanMB)), bütçe \(Bicim.mb(bd.butceMB)); "
         + "koşanlar \(Bicim.mb(bd.rezervMB)) tutuyor, \(Bicim.mb(bd.bosMB)) yer var")
-    print("Sıkışma: " + s.aciklama(ayar, simdi: an))
+    let baski = s.baski(basinc: makine.basinc)
+    let baskiAdi = [BaskiSeviyesi.sakin: "sakin", .zorlaniyor: "zorlanıyor", .sikisti: "sıkıştı"][baski] ?? ""
+    print("Bellek baskısı: \(baskiAdi); " + s.aciklama(ayar, simdi: an))
     if !ayar.etkin {
         print("Kuyruk: KAPALI (komutlar sıraya girmeden koşar)")
+    } else if kapi.acik && baski == .zorlaniyor {
+        print("Kuyruk: yeni iş alıyor ama tek tek; yalnız en çok \(Bicim.mb(ayar.zorlanmaEnBuyukMB)) isteyen iş başlar")
     } else {
         print("Kuyruk: " + (kapi.acik ? "yeni iş alıyor (belleğe sığan)" : "yeni iş almıyor, \(kapi.neden)"))
     }

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ekranları pencere açmadan resme çizer.
-#   scripts/ekran-cek.sh <çıktı klasörü> [hal…]      (hal: dolu bos sikisma kapali onay duraklatma; varsayılan hepsi)
+#   scripts/ekran-cek.sh <çıktı klasörü> [hal…]      (hal: dolu bos sikisma kapali onay duraklatma zorlaniyor; varsayılan hepsi)
 # Uydurma veriyle (--ornek) çizer, gerçek kuyruğa dokunulmaz. Önce `swift build` koşmuş olmalı.
 # Ayrıca en küçük pencere boyunda (1040x640) dolu hal, uzun sayfalar ve ayarların bütün sekmeleri çizilir.
 # Gerçek verinin kopyasıyla çizmek için: SIRA_DIZIN=<kopya> .build/debug/SiraApp --resim x.png --ekran genel
@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")/.."
 CIKTI="${1:?çıktı klasörü ver}"
 shift
-HALLER="${*:-dolu bos sikisma kapali onay duraklatma}"
+HALLER="${*:-dolu bos sikisma kapali onay duraklatma zorlaniyor}"
 mkdir -p "$CIKTI"
 B=.build/debug/SiraApp
 export SIRA_DIZIN="$(mktemp -d)"

@@ -27,7 +27,11 @@ public struct DurumGirdisi: Sendable {
     /// Bellek yüzünden bekleyen iş sayısı ve ilkinin isteği (MB).
     public var bellekBekleyen = 0
     public var bellekIstekMB: Int?
+    /// Ağır kademe (bellek sıkıştı).
     public var sikisiyor = false
+    /// Hafif kademe (bellek zorlanıyor): işler tek tek, en çok `zorlanmaSinirMB` isteyenler başlar.
+    public var zorlaniyor = false
+    public var zorlanmaSinirMB = 2048
     public var basincKritik = false
     /// Sıkışma bitti, sakinlik sayacında kalan saniye.
     public var sakinKalan: Int?
@@ -48,7 +52,8 @@ public struct DurumGirdisi: Sendable {
 }
 
 extension DurumCumlesi {
-    /// Makine + kuyruk → tek cümle. Öncelik: kuyruk kapalı, sıkışma, onay, duraklatma, işlemci, bellek, soğuma, sıra, rahat.
+    /// Makine + kuyruk → tek cümle. Öncelik: kuyruk kapalı, sıkışma, onay, duraklatma, zorlanma, işlemci, bellek, soğuma,
+    /// sıra, rahat.
     public static func hesapla(_ g: DurumGirdisi) -> DurumCumlesi {
         let kosan = g.kosan == 0 ? "Koşan iş yok" : "\(g.kosan) iş koşuyor"
         let bekleyen: String? = g.bekleyen > 0 ? "\(g.bekleyen) iş bekliyor" : nil
@@ -87,6 +92,11 @@ extension DurumCumlesi {
             let baslik = g.duraklatilan == 1 ? "Bir iş duraklatıldı" : "\(g.duraklatilan) iş duraklatıldı"
             let ne = g.otomatikDuraklatilan > 0 ? "bellek sakinleşti, birazdan devam eder" : "devam ettirilene kadar bekler"
             return DurumCumlesi(.uyari, baslik, olgu(kosan, ne))
+        }
+        if g.zorlaniyor {
+            let ne = g.sakinKalan.map { "\($0) sn sakin kalırsa işler yine birlikte başlar" }
+                ?? "en çok \(Bicim.ekran(mb: g.zorlanmaSinirMB)) isteyen iş başlar"
+            return DurumCumlesi(.uyari, "Bellek zorlanıyor, işler tek tek başlıyor", olgu(kosan, bekleyen, ne))
         }
         if g.islemciYuzde >= Double(g.islemciSinir) {
             let baslik = g.bekleyen > 0 ? "İşlemci dolu, yeni iş bekliyor" : "İşlemci dolu, yeni iş bekler"
@@ -127,6 +137,7 @@ public struct BeklemeGirdisi: Sendable {
     /// Kuyruk boşken kalacak çalışma odası (onay bekleyen iş için).
     public var odaMB = 0
     public var sakinKalan: Int?
+    public var zorlanmaSinirMB = 2048
     public init() {}
 }
 
@@ -151,6 +162,9 @@ public enum BeklemeCumlesi {
         case .sikisma:
             if let k = g.sakinKalan { return "Bellek sıkıştı, \(k) sn sakin kalırsa başlar" }
             return "Bellek sıkıştı, bellek sakinleşince başlar"
+        case .zorlaniyor: return "Bellek zorlanıyor, işler tek tek başlıyor; koşan iş bitince başlar"
+        case .zorlanmaBuyuk:
+            return "Bellek zorlanıyor, \(istek) gerekiyor; şimdilik en çok \(Bicim.ekran(mb: g.zorlanmaSinirMB)) isteyen iş başlıyor"
         case .olculuyor: return "Bellek ölçülüyor, birazdan başlar"
         case .islemci: return "İşlemci dolu (%\(Int(g.islemciYuzde.rounded()))), boşalınca başlar"
         case .ayniIs: return "Aynı iş zaten koşuyor, o bitince başlar"
@@ -168,6 +182,7 @@ public enum BeklemeCumlesi {
         case .bellek, .buyukIs: return "Bellek bekliyor"
         case .sinifDolu, .toplamDolu, .onundeki, .buyukIsOnde, .aralik: return "Sırada"
         case .basinc, .sikisma: return "Bellek sakinleşsin diye bekliyor"
+        case .zorlaniyor, .zorlanmaBuyuk: return "Bellek zorlanıyor, sırada"
         case .olculuyor: return "Ölçülüyor"
         case .islemci: return "İşlemci bekliyor"
         case .ayniIs: return "Aynı işin bitmesini bekliyor"

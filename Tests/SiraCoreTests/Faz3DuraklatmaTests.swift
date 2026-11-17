@@ -14,18 +14,27 @@ final class Faz3DuraklatmaTests: XCTestCase {
         return b
     }
 
-    func sikisma(_ sikisiyor: Bool, baslangic: Double = 980) -> SikismaDurumu {
+    /// Taze ölçüm (o anki); ağırsa anlık ölçüm de ağırdır.
+    func sikisma(_ sikisiyor: Bool, baslangic: Double = 980, simdi: Double = 1000) -> SikismaDurumu {
         var s = SikismaDurumu()
-        s.hizlar = VmHizlari(swapin: sikisiyor ? 9000 : 100, decomp: 0, pencere: 10)
+        s.hizlar = VmHizlari(swapin: sikisiyor ? 9000 : 100, swapout: sikisiyor ? 9000 : 0, decomp: 0, pencere: 10)
         s.sikisiyor = sikisiyor
         s.baslangic = sikisiyor ? baslangic : nil
+        s.guncelleme = simdi
         return s
     }
 
+    /// Kendiliğinden duraklatma açık ayar (kodda varsayılan kapalı).
+    static var acik: Ayarlar {
+        var a = Ayarlar()
+        a.otomatikDuraklat = true
+        return a
+    }
+
     func karar(_ k: [Bilet], sikisiyor: Bool, baslangic: Double = 980, simdi: Double = 1000, basinc: Int = 2,
-               ayar: Ayarlar = Ayarlar()) -> [DuraklatmaEylemi] {
-        Duraklatma.karar(DuraklatmaGirdisi(kosanlar: k, sikisma: sikisma(sikisiyor, baslangic: baslangic), basinc: basinc,
-                                           ayar: ayar, simdi: simdi))
+               ayar: Ayarlar = Faz3DuraklatmaTests.acik) -> [DuraklatmaEylemi] {
+        Duraklatma.karar(DuraklatmaGirdisi(kosanlar: k, sikisma: sikisma(sikisiyor, baslangic: baslangic, simdi: simdi),
+                                           basinc: basinc, ayar: ayar, simdi: simdi))
     }
 
     func duraklatilmis(_ b: Bilet, _ bas: Double, _ neden: DuraklatmaNedeni = .sikisma) -> Bilet {
@@ -61,7 +70,7 @@ final class Faz3DuraklatmaTests: XCTestCase {
         XCTAssertEqual(karar([eski, orta, onPlan], sikisiyor: true), [.duraklat(id: "orta", neden: .sikisma)])
         // Genç olan aday değilse aday olanların en genci (burada eski) duraklatılır.
         XCTAssertEqual(karar([eski, onPlan], sikisiyor: true), [.duraklat(id: "eski", neden: .sikisma)])
-        var a = Ayarlar()
+        var a = Faz3DuraklatmaTests.acik
         a.onPlanDuraklat = true
         XCTAssertEqual(karar([eski, onPlan], sikisiyor: true, ayar: a), [.duraklat(id: "onplan", neden: .sikisma)])
         // Eski gözcülü (sürüm yok) ya da arka plan bilgisi olmayan iş duraklatılmaz ama aktif sayılır.
@@ -111,7 +120,7 @@ final class Faz3DuraklatmaTests: XCTestCase {
         let d = duraklatilmis(kosan("genc", baslama: 500), 300)
         let k = karar([kosan("eski", baslama: 100), d], sikisiyor: true, baslangic: 200, simdi: 901)
         XCTAssertEqual(k, [.devam(id: "genc", neden: .sureDoldu)])
-        var a = Ayarlar()
+        var a = Faz3DuraklatmaTests.acik
         a.enUzunDuraklatma = 0
         XCTAssertEqual(karar([kosan("eski", baslama: 100), d], sikisiyor: true, baslangic: 200, simdi: 5000, ayar: a), [])
     }
@@ -133,7 +142,7 @@ final class Faz3DuraklatmaTests: XCTestCase {
     func testKapatilincaDevam() {
         let oto = duraklatilmis(kosan("o", baslama: 500), 990)
         let elle = duraklatilmis(kosan("e", baslama: 400), 990, .elle)
-        var a = Ayarlar()
+        var a = Faz3DuraklatmaTests.acik
         a.otomatikDuraklat = false
         XCTAssertEqual(karar([oto, elle, kosan("x", baslama: 1)], sikisiyor: true, ayar: a), [.devam(id: "o", neden: .kapatildi)])
         a.etkin = false

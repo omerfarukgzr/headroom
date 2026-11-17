@@ -43,6 +43,10 @@ public struct BellekDurumu: Equatable, Sendable {
 /// Bekleme nedeninin türü; ekran kısa etiketi bundan seçer.
 public enum BeklemeTuru: String, Codable, Sendable {
     case toplamDolu, sinifDolu, buyukIsOnde, onundeki, aralik, basinc, sikisma, olculuyor, bellek, buyukIs, islemci
+    /// Bellek zorlanıyor (hafif kademe): işler tek tek başlıyor, önünde koşan iş var.
+    case zorlaniyor
+    /// Bellek zorlanıyor: bu işin tahmini `zorlanmaEnBuyukMB`'den büyük; zorlanma geçince başlar.
+    case zorlanmaBuyuk
     /// Aynı iş (`Bilet.isAnahtari`) zaten koşuyor.
     case ayniIs
     /// Aynı anahtar kısa sürede birkaç kez bellek yüzünden sonlandı; soğuma bekleniyor.
@@ -67,7 +71,9 @@ extension Kuyruk {
     ///   koşmuyorken ve sıkışma yokken başlar.
     /// - Önünde başlayabilecek bir bilet varsa onu bekler; önündeki yalnız sınıfı dolu ya da belleğe sığmadığı için
     ///   bekliyorsa atlanır. Ama belleğe sığmayı `buyukIsOnceligi` sn'dir bekleyen iş arkasındakilerin önünü keser.
-    /// - Bellek sıkışması ya da kritik basınç varken hiçbir iş başlamaz; aç kalma koruması da susar.
+    /// - Bellek sıkışması (ağır kademe) ya da kritik basınç varken hiçbir iş başlamaz; aç kalma koruması da susar.
+    /// - Bellek zorlanıyorsa (hafif kademe) kuyruktan aynı anda en çok bir iş koşar ve yalnız tahmini
+    ///   `zorlanmaEnBuyukMB`'yi geçmeyen iş başlar. Büyük iş arkasındakilerin önünü kesmez.
     /// - İşlemcinin kullanıcı payı sınırdaysa bekler; kuyruktan hiçbir iş koşmuyorken `acKalma` dolduysa yine başlar.
     /// - Aynı iş (`isAnahtari`) koşarken başlamaz; koşan bitince normal kurallarla başlar. Oturum fark etmez.
     /// - Soğumadaki iş (`sogumaSonu`, kullanıcı kaldırmadıysa) başlamaz.
@@ -86,8 +92,12 @@ extension Kuyruk {
         // Kuyruk boşken kalacak çalışma oda: canlı oda + koşanların ayak izi.
         let bosOda = olcum.odaMB + kosanlar.reduce(0) { $0 + ($1.canliMB ?? 0) }
         func onayBekler(_ b: Bilet) -> Bool { b.onay != true && a.cokBuyuk(istekMB: b.tahmin(a), odaMB: bosOda, ramMB: olcum.ramMB) }
-        /// Aynı iş koşuyor, soğumada ya da onay bekliyor: kendi nedeniyle bekler, öndeki iş sayılmaz.
-        func engelli(_ b: Bilet) -> Bool { kosanIsler[b.isAnahtari] != nil || b.sogumada(simdi) || onayBekler(b) }
+        let zorlaniyor = olcum.sikisma.baski(basinc: olcum.basinc) == .zorlaniyor
+        func zorlanmadaBuyuk(_ b: Bilet) -> Bool { zorlaniyor && b.tahmin(a) > a.zorlanmaEnBuyukMB }
+        /// Aynı iş koşuyor, soğumada, onay bekliyor ya da zorlanmada büyük: kendi nedeniyle bekler, öndeki iş sayılmaz.
+        func engelli(_ b: Bilet) -> Bool {
+            kosanIsler[b.isAnahtari] != nil || b.sogumada(simdi) || onayBekler(b) || zorlanmadaBuyuk(b)
+        }
         let ben = bekleyenler[idx]
         let yer = idx + 1
         let istek = ben.tahmin(a)
@@ -137,6 +147,20 @@ extension Kuyruk {
         }
         if !yerVar(ben) {
             return bekle(.sinifDolu, "\(Sinif.ad(ben.sinif)) sınırı dolu (\(a.sinir(ben.sinif)))")
+        }
+        if zorlaniyor {
+            let hiz = olcum.sikisma.hizlar.map {
+                " (swapin \(Bicim.binlik($0.swapin))/sn, decompress \(Bicim.binlik($0.decomp))/sn)"
+            } ?? ""
+            if toplam >= 1 {
+                return bekle(.zorlaniyor, "bellek zorlanıyor\(hiz), işler tek tek başlıyor; önünde \(toplam) iş koşuyor, "
+                    + "o bitince bu iş başlar")
+            }
+            if zorlanmadaBuyuk(ben) {
+                let gerekce = ben.tahminAciklama.map { " (\($0))" } ?? ""
+                return bekle(.zorlanmaBuyuk, "bellek zorlanıyor\(hiz), yalnız en çok \(Bicim.mb(a.zorlanmaEnBuyukMB)) isteyen "
+                    + "işler başlıyor; bu iş \(Bicim.mb(istek)) istiyor\(gerekce), zorlanma geçince başlar")
+            }
         }
         if let buyuk = bekleyenler[..<idx].first(where: {
             !engelli($0) && yerVar($0) && !sigar($0) && simdi - $0.olusturma >= Double(a.buyukIsOnceligi)

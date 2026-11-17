@@ -142,13 +142,13 @@ t=$(jq -r .tahminMB <<<"$r")
 export SIRA_SAHTE_ISLEMCI=5
 
 echo "12. Sıkışma varken iş başlamaz, işlemci düşük olsa da; hızlar düşünce sakin süreden sonra başlar"
-export SIRA_SAHTE_SWAPIN=9000
+export SIRA_SAHTE_SWAPIN=9000 SIRA_SAHTE_SWAPOUT=9000
 k=$(sarili 'go test ./sikis' o12)
 zsh -c "${k//--bekle 40/--bekle 2}" > "$SIRA_DIZIN/c12" 2>&1
 bekle "$?" 75 "sıkışmada çıkış kodu 75"
 grep -q "bellek sıkışması var" "$SIRA_DIZIN/c12" && tamam "neden sıkışma olarak söylendi" || hata "sıkışma nedeni yok: $(head -1 "$SIRA_DIZIN/c12")"
 bekle "$("$SIRA" durum --json | jq -r .sikisma.sikisiyor)" true "durum sıkışmayı gösteriyor"
-export SIRA_SAHTE_SWAPIN=0
+export SIRA_SAHTE_SWAPIN=0 SIRA_SAHTE_SWAPOUT=0
 k=$(sarili 'go test ./sikis' o12)
 bas=$(date +%s)
 zsh -c "${k//go test .\/sikis/echo KOSTU}" > "$SIRA_DIZIN/c12b" 2>&1
@@ -199,6 +199,7 @@ ms=$(perl -e "print int(($bit - $bas) * 1000)")
 
 . scripts/dene-faz2.sh
 . scripts/dene-faz3.sh
+. scripts/dene-kademe.sh
 
 sleep 2.5  # gözcüler çıksın
 rm -rf "$SIRA_DIZIN"

@@ -78,17 +78,17 @@ bekle "$("$SIRA" kural --json | jq -r '.kurallar | length')" 0 "kural silindi"
 rm -f "$SIRA_DIZIN"/biletler/*.json
 
 echo "25. Sahte sıkışmada iki koşan işten genç olan duraklar (T), sıkışma geçince devam eder, kodu doğru yazılır"
-echo '{"aralik": 0, "sakinSure": 2, "duraklatGecikme": 2, "devamAraligi": 1, "tekrarBekleme": 1000}' > "$SIRA_DIZIN/ayarlar.json"
+echo '{"aralik": 0, "sakinSure": 2, "duraklatGecikme": 2, "devamAraligi": 1, "tekrarBekleme": 1000, "otomatikDuraklat": true}' > "$SIRA_DIZIN/ayarlar.json"
 export SIRA_SAHTE_HIZ_DOSYASI="$SIRA_DIZIN/hiz"
 echo "0 0" > "$SIRA_SAHTE_HIZ_DOSYASI"
 k=$(sarili 'go test ./eski25' o25a true); zsh -c "${k//go test .\/eski25/sleep 24.11}" >/dev/null 2>&1 &
 pa=$!
-sleep 1.5
+bekle_kosul 15 dur_degil 24.11 || sleep 1.5
 k=$(sarili 'go test ./genc25' o25b true); zsh -c "${k//go test .\/genc25/sleep 12.12; exit 3}" >/dev/null 2>&1 &
 pb=$!
-sleep 1.5
+bekle_kosul 15 dur_degil 12.12 || sleep 1.5
 bas=$(date +%s)
-echo "9000 0" > "$SIRA_SAHTE_HIZ_DOSYASI"
+echo "9000 0 9000" > "$SIRA_SAHTE_HIZ_DOSYASI"
 bekle_kosul 10 dur_mu 12.12 && tamam "genç iş durdu (süreç durumu T, $(( $(date +%s) - bas )) sn)" || hata "genç iş durmadı ($(surec_durumu 12.12))"
 dur_degil 24.11 && tamam "eski iş koşmaya devam ediyor ($(surec_durumu 24.11))" || hata "eski iş de durdu"
 bekle "$(kosan genc25 | jq -r '"\(.duraklatildi) \(.duraklatma.neden)"')" "true sikisma" "durumda duraklatıldı, neden sıkışma"
@@ -111,11 +111,11 @@ for sinyal in KILL TERM; do
   sure=$([ $sinyal = KILL ] && echo 11.21 || echo 11.22)
   k=$(sarili "go test ./eski26$sinyal" "o26a$sinyal" true); zsh -c "${k//go test .\/eski26$sinyal/sleep 24.2$([ $sinyal = KILL ] && echo 1 || echo 2)}" >/dev/null 2>&1 &
   pa=$!
-  sleep 1.5
+  bekle_kosul 15 dur_degil 24.2$([ $sinyal = KILL ] && echo 1 || echo 2) || sleep 1.5
   k=$(sarili "go test ./genc26$sinyal" "o26b$sinyal" true); zsh -c "${k//go test .\/genc26$sinyal/sleep $sure}" >/dev/null 2>&1 &
   pb=$!
-  sleep 1.5
-  echo "9000 0" > "$SIRA_SAHTE_HIZ_DOSYASI"
+  bekle_kosul 15 dur_degil $sure || sleep 1.5
+  echo "9000 0 9000" > "$SIRA_SAHTE_HIZ_DOSYASI"
   bekle_kosul 10 dur_mu $sure && tamam "$sinyal: genç iş durdu" || hata "$sinyal: genç iş durmadı"
   gp=$(kosan "genc26$sinyal" | jq -r '.gozcuPid // empty')
   [ -n "$gp" ] && kill -$sinyal "$gp"
@@ -162,7 +162,7 @@ k=$(sarili 'go test ./boru29 | cat' o29)
 SIRA_SAHTE_AYAKIZI=9000 zsh -c "${k//go test .\/boru29/perl $SIRA_DIZIN/oz.pl}" > "$SIRA_DIZIN/c29" 2>&1 &
 p=$!
 sleep 1.5
-echo "9000 0" > "$SIRA_SAHTE_HIZ_DOSYASI"
+echo "9000 0 9000" > "$SIRA_SAHTE_HIZ_DOSYASI"
 wait $p
 bekle "$?" 0 "çıkış kodu değiştirilmedi (0)"
 grep -q "bellek sıkışması sürerken bitti (çıkış kodu 0" "$SIRA_DIZIN/c29" && grep -q "son komuta (cat) aittir" "$SIRA_DIZIN/c29" \

@@ -4,7 +4,8 @@ import SiraCore
 /// `--resim … --ornek dolu|bos|sikisma|kapali`: ekranları uydurma veriyle çizmek için. Gerçek kuyruğa ve dosyalara dokunmaz.
 /// Proje, oturum adları ve komutlar genel örneklerdir.
 /// Faz 3: `onay` (çok büyük iş onay bekliyor, bir iş elle duraklatılmış), `duraklatma` (sıkışmada en genç iş duraklatıldı).
-enum OrnekHal: String { case dolu, bos, sikisma, kapali, onay, duraklatma }
+/// `zorlaniyor`: bellek zorlanıyor (hafif kademe), bir iş koşuyor, öbürleri tek tek bekliyor.
+enum OrnekHal: String { case dolu, bos, sikisma, kapali, onay, duraklatma, zorlaniyor }
 
 extension Durum {
     func ornekDoldur(_ hal: OrnekHal) {
@@ -70,6 +71,17 @@ extension Durum {
                 + "4,3 GB çalışma odası var, iş bu makineye sığmıyor; böyle iş kendiliğinden başlamaz, kullanıcı Sıra'dan "
                 + "\"Yine de başlat\" derse ya da `sira baslat A\(g.bekleyenler[0].no ?? 0)` koşarsa kuyrukta başka iş koşmuyorken tek başına başlar"
             g.rezerveler = []
+        }
+        if hal == .zorlaniyor {
+            // Bellek zorlanıyor: go test koşuyor, tarayıcı testi tek tek bekliyor, vue-tsc büyük olduğu için bekliyor.
+            g.kosanlar.removeLast()
+            var s = SikismaDurumu()
+            s.guncelleme = an
+            s.hizlar = VmHizlari(swapin: 2_900, swapout: 1_200, decomp: 84_000, comp: 60_000, pencere: 10)
+            s.kademe = .zorlaniyor
+            s.anlik = .zorlaniyor
+            s.zorlanmaBaslangic = an - 90
+            makine.sikisma = s
         }
         gorunum = g
         kararlariHesapla()

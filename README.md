@@ -6,11 +6,11 @@ Parçalar:
 
 - **`sira` komutu** (`~/.local/bin/sira`): kuyruğun kendisi. Arka planda çalışan servis yoktur, durum `~/.config/sira/` altındaki dosyalarda tutulur.
 - **Hook**: Claude Code'un PreToolUse(Bash) hook'u `sira kanca` çağırır. Komut ağır işse `sira al <bilet> --bekle N && {⏎<komut>⏎}; sira al <bilet> --son $?` biçiminde sarılır. Oturumun ve alt ajanların bir şey hatırlaması gerekmez.
-- **Sıra.app** (`~/Applications/Sıra.app`): menü çubuğunda gösterge ve panel (durum cümlesi, bellek çubuğu, işlemci/sıcaklık/fan, fan kipi, koşan ve bekleyen işler, "Sıra'yı aç" ve "Ayarlar…"); ana pencere (1160×740, en küçük 1040×640) ve ayrı Ayarlar penceresi (⌘,). Ekranlar veri yapısını değil kullanıcının sorusunu gösterir. Genel bakış ve panel aynı **durum cümlesiyle** başlar ("Mac rahat, işler hemen başlıyor", "Bellek dar, bir iş yer bekliyor", "Bellek sıkıştı, yeni iş başlamıyor"…; `DurumCumlesi.hesapla`, saf ve testli). Kenar çubuğunda üç ekran, altta kuyruk anahtarı var:
+- **Sıra.app** (`~/Applications/Sıra.app`): menü çubuğunda gösterge ve panel (durum cümlesi, bellek çubuğu, işlemci/sıcaklık/fan, fan kipi, koşan ve bekleyen işler, "Sıra'yı aç" ve "Ayarlar…"); ana pencere (1160×740, en küçük 1040×640) ve ayrı Ayarlar penceresi (⌘,). Ekranlar veri yapısını değil kullanıcının sorusunu gösterir. Genel bakış ve panel aynı **durum cümlesiyle** başlar ("Mac rahat, işler hemen başlıyor", "Bellek dar, bir iş yer bekliyor", turuncu "Bellek zorlanıyor, işler tek tek başlıyor", kırmızı "Bellek sıkıştı, yeni iş başlamıyor"…; `DurumCumlesi.hesapla`, saf ve testli). Kenar çubuğunda üç ekran, altta kuyruk anahtarı var:
   - **Genel bakış** (Mac şu an nasıl?): durum cümlesi ve olgu satırı; bellek çubuğu (açık uygulamalar, koşan işler, yeni işe yer, swap) ve sıradaki işin notu; en çok yer tutanlar (Claude oturumları tek satır, uygulamalar, koşan kuyruk işleri); son 30 dakikanın bellek baskısı (`olcum.jsonl` + canlı örnekler); işlemci, sıcaklık, fan kipi.
   - **İşler** (ne koşuyor, ne bekliyor, neden?): Koşuyor, Bekliyor, Sıraya girmeden koşan (kapatma düğmesi yok), Az önce biten. Satır başlığı "iş · proje", ikinci satırda oturum başlığı (sondan kırpılır, tamı ipucunda) ve süre ya da düz bir bekleme cümlesi. Sağda seçili işin ayrıntısı: durum, gereken bellek, tahminin dayanağı, yer ("go test bitince 5,1 GB olur"), oturum (başlık, kimlik, alt ajan, pid/tty/transcript), klasör, ham komut; Öne al, Sıradan çıkar, soğumadaki işte Şimdi başlat.
   - **Geçmiş** (bugün ne oldu?): özet sayılar, "Gün boyunca" (yarım saatlik dilimde koşan iş sayısı, altında bellek baskısı şeridi), komut + proje başına özet (ilk 10), "Tek tek bütün işler" listesi. Dönem: Bugün, Dün, Son 7 gün.
-  - **Ayarlar** penceresi: Genel (kuyruk, girişte başlat, bellekten duran işlerin bekletilmesi), Sınırlar (bellek tavanı, ilk kez koşan işe ayrılan bellek, aynı anda en çok, işlemci; İleri: sıkışma eşikleri), Komutlar (tür başına komut listesi, ekleme, komut dene), Fan (kip, yönetici izni).
+  - **Ayarlar** penceresi: Genel (kuyruk, girişte başlat, bellekten duran işlerin bekletilmesi), Sınırlar (bellek tavanı, ilk kez koşan işe ayrılan bellek, aynı anda en çok, işlemci; İleri: zorlanma ve sıkışma eşikleri), Komutlar (tür başına komut listesi, ekleme, komut dene), Fan (kip, yönetici izni).
 - **`sira-fan`**: fan hızını değiştiren küçük yardımcı. Kullanıcı pencerede "İzin ver" deyince `/usr/local/libexec/sira-fan` olarak, sahibi root ve setuid bitiyle kurulur.
 
 Tasarım ayrı durur: `~/Developer/kisisel/sira-tasarim/masaustu` (tuval linki README'sinde). Renkler, 4 pt boşluk ızgarası ve ölçüler `Sources/SiraApp/Tema.swift` içindedir; metin ve vurgu renkleri AppKit'in anlamsal renkleridir. Görünüm yerel macOS dilindedir (nötr koyu gri, tek mavi vurgu, renk yalnız durum için; liste ekranları kenardan kenara tablo, durum ekranları Sistem Ayarları gibi gruplu bölüm; arayüz şartnamesi 17 Kas 2026). Tek tema vardır (koyu). Ekranda "gişe" ve "fiş" sözleri geçmez; bu sözler yalnız aşağıdaki işleyiş anlatımında ve `sira durum` çıktısında kalır.
@@ -22,7 +22,7 @@ Tasarım ayrı durur: `~/Developer/kisisel/sira-tasarim/masaustu` (tuval linki R
 3. `sira al` şu koşulların hepsi sağlanınca 0 ile çıkar ve komut başlar:
    - türünün gişesi (tarayıcı 1, VM 1, ağır 2) ve toplam gişe sınırı dolu değil,
    - **bellek**: koşanların rezervi (her biri tahmin ile canlı ayak izinden büyük olanı) + bu işin tahmini ≤ bütçe. Bütçe = min(tavan, canlı çalışma odası). Bütçeden büyük iş yalnız kuyrukta başka iş koşmuyorken ve sıkışma yokken tek başına başlar; odayı belirgin aşan "çok büyük" iş ise kullanıcı onaylamadıkça hiç başlamaz (aşağıda),
-   - **sıkışma yok**: swapin ve decompress hızları eşiğin altında (histerezisli, aşağıda),
+   - **bellek sıkışmadı**: kapı "sıkıştı" kademesinde değil; "zorlanıyor" kademesinde kuyruktan aynı anda en çok bir iş koşar ve yalnız en çok 2 GB isteyen iş başlar (aşağıda),
    - çekirdeğin bellek basıncı kritik değil,
    - işlemcinin kullanıcı payı (user + nice) sınırın altında; sistem payı sayılmaz,
    - önünde başlayabilecek başka iş yok. Belleğe sığmadığı için öndeki iş atlanabilir, ama 10 dk bekleyen büyük iş arkasındakilerin önünü keser.
@@ -31,7 +31,19 @@ Tasarım ayrı durur: `~/Developer/kisisel/sira-tasarim/masaustu` (tuval linki R
 6. Ön plandaki komut sırada en çok 45 sn bekler. Sırası gelmezse 75 koduyla çıkar, yeri 15 dk tutulur ve oturuma "aynı komutu `run_in_background: true` ile yeniden koş" denir. Arka plandaki komut süresiz bekler.
 7. İşlemci dolu ama kuyruktan hiçbir iş koşmuyorsa, 5 dk bekleyen iş yine de başlatılır (aç kalma koruması). Sıkışma ya da kritik basınç varken bu koruma susar.
 
-**Sıkışma kapısı.** Daemon yok; her `sira` süreci (bekleyen `al`, gözcü, `durum`, uygulama) okuduğu sanal bellek sayaçlarını `makine.json`'a ekler, hız iki okuma arasından çıkar (10 sn pencere). swapin > 2 500/sn ya da decompress > 150 000/sn olunca kapı kapanır; açılması için ikisinin de açılma eşiğinin (1 250 / 75 000) altında 30 sn kalması gerekir. Eşikler 17 Kas 2026'da bu makinede elle bakılarak seçildi (o an sakin sayılan hal: swapin ~1 600/sn, decompress ~65 000/sn; arıza anı: swapin 4 000–18 000/sn), kalibre edilmedi. Kalibrasyon için hızlar dakikada bir `olcum.jsonl`'a yazılır.
+**Bellek kapısı (iki kademe).** Daemon yok; her `sira` süreci (bekleyen `al`, gözcü, `durum`, uygulama) okuduğu sanal bellek sayaçlarını `makine.json`'a ekler, hız iki okuma arasından çıkar (10 sn pencere). Her ölçümün bir kademesi vardır (`Ayarlar.anlikKademe`):
+
+| Kademe | Ölçüt (sayfa/sn) | Kuyruk |
+|---|---|---|
+| Sakin | aşağıdakilerin hiçbiri | normal kurallar |
+| Zorlanıyor (hafif) | swapin > `swapinKapat` (2 500) YA DA decompress > `decompKapat` (80 000) | kuyruktan aynı anda en çok bir iş koşar; yalnız tahmini `zorlanmaEnBuyukMB`'yi (2 048) geçmeyen iş başlar, büyük iş arkasındakilerin önünü kesmez |
+| Sıkıştı (ağır) | (swapin > `agirSwapin` (4 000) VE swapout > `agirSwapout` (2 000)) YA DA decompress > `agirDecomp` (100 000); çekirdeğin basıncı kritik (4) de sıkıştı sayılır | hiçbir iş başlamaz; kendiliğinden duraklatma yalnız burada |
+
+Bir ölçüm kademeyi hemen yükseltir. Kademe, ölçümler o kademenin altına indikten sonra `sakinSure` (15 sn) orada kalınca bir alta iner (sıkıştı → zorlanıyor → sakin); bu sürede aynı kademeye çıkan bir ölçüm sayacı baştan başlatır, alt kademedeki ölçüm (sıkıştıyken zorlanıyor) başlatmaz. Kimse 20 sn ölçmediyse dosyadaki durum bayat sayılır. Çok büyük iş kuralı ve bellek bütçesi iki kademede de aynen geçerlidir. 2 048 MB sınırı ağır sınıfın varsayılan tahminine eşittir: geçmişi olmayan iş de zorlanırken koşup öğrenilebilir; 4 GB'lık VM varsayılanı ve öğrenilmiş büyük işler bekler.
+
+Eşikler 17 Kas 2026'nın 258 dakikalık ölçümünden (`python3 -I scripts/esik-kontrol.py`) seçildi; zorlanma = sistem işlemci payı ≥ %45, rahat = < %30. Anlık ölçümde zorlanıyor kademesi zorlananın %74'ünü yakalar, rahatken %1,6 tetiklenir; sıkıştı kademesi zorlananın %39'unu (sistem payı ≥ %55 olanların yarısını) yakalar, rahatken %0,8 tetiklenir. Tek günlük veridir; sınırlar rahat dakikaların en yükseğinin (decompress 84 000) üstünde tutuldu. Kalibrasyon için hızlar ve kademe dakikada bir `olcum.jsonl`'a yazılır.
+
+Eski tek kademeli kapı (sürüm 1) neden fazla kapalı kalıyordu: açılmak için swapin VE decompress'in açılma eşiğinin altında 30 sn kesintisiz kalması gerekiyordu, aradaki banda giren tek bir 10 sn'lik ölçüm sayacı sıfırlıyordu. Hız saniyede bir yeniden hesaplandığından 30 ölçümün hepsinin bandın altında kalması gerekiyordu; canlı ayardaki decompress açılma eşiği (60 000) rahat dakikaların %90'ına (59 000) eşitti. Kapanma da saniyelik ölçümle yapıldığı için rahat bir dakikada tek bir swapin sıçraması (2 700) kapıyı yeniden kapatıyordu. Sonuç: dakikalık örneklerin %19'u eşiği geçerken kapı %45'inde kapalıydı.
 
 **Aynı iş iki kez koşmaz.** "Aynı iş" = komutun gerçekten koştuğu klasör (worktree'ler ayrı; başka worktree başka koddur) + normalleştirilmiş imza (heap bayrağı ve ortam atamaları atılmış). Aynı iş koşarken gelen kopya başlamaz, "aynı iş zaten koşuyor: A534, 3 dakikadır" diye bekler; koşan bitince normal kurallarla başlar. Aynı oturumdan da başka oturumdan da gelse davranış aynıdır (ikisinde de ikinci kopya aynı dosyalar üzerinde aynı sonucu iki kat bellekle üretir); yalnız neden cümlesi "bu oturumdan" ya da "<oturum> oturumundan" der. Bu nedenle bekleyen iş arkasındakilerin önünü kesmez.
 
@@ -57,7 +69,7 @@ Günlüğe `reddedildi` olayı yazılır (`kural`, `mesaj`, iş adı, proje, otu
 **Duraklatma.** Koşan işin süreç ağacı (sahip kabuk ve torunları; açık Claude oturumlarının süreçleri, sira'nın kendisi ve pid 1 hiçbir zaman) SIGSTOP ile durdurulur, SIGCONT ile sürdürülür. Durdururken doğan çocuklar da yakalanır (liste büyümeyene kadar en çok 6 tur; duraklatılmışken her turda yeniler aranır). Duraklatmayı işin kendi gözcüsü yapar; her gözcü aynı saf kararı (`Duraklatma.karar`) verir ve yalnız kendi işininkini uygular.
 
 - Elle: İşler ekranında "Duraklat" / "Devam ettir", ya da `sira duraklat <fiş>`, `sira devam <fiş>`. Elle duraklatılan iş kendiliğinden devam etmez.
-- Kendiliğinden: sıkışma (ya da kritik basınç) `duraklatGecikme` (10 sn) sürmüşse ve duraklatılmamış en az iki kuyruk işi koşuyorsa adaylardan en son başlayanı duraklatılır. Aday: bu sürümün gözcüsüyle izlenen, arka planda koşan (`run_in_background`, `sira kos`), son `tekrarBekleme` (5 dk) içinde devam ettirilmemiş iş. Tek koşan iş hiçbir zaman kendiliğinden duraklatılmaz. Sıkışma sürerse `duraklatGecikme` arayla bir sonraki duraklatılır. Kapı açılınca (sıkışma kapısının kendi 30 sn histerezisiyle) duraklatılanlar `devamAraligi` (30 sn) arayla birer birer, en uzun duranı önce devam eder. Kendiliğinden devamdan sonra `tekrarBekleme` boyunca hiçbir iş kendiliğinden duraklatılmaz (devam edenin sayfaları geri okunurken sıkışma yeniden görünür; döngü olmasın). `enUzunDuraklatma` (10 dk) dolan iş sıkışma sürse de devam eder; aynı turda başka iş duraklatılmaz.
+- Kendiliğinden (varsayılan kapalı, `otomatikDuraklat`; gerçek koşulda kalibre edilene kadar isteğe bağlı): yalnız sıkıştı kademesinde ve o anki ölçüm de sıkıştıysa (en çok 5 sn eski; yapışkan kademe yetmez), ya da basınç kritikse. Sıkıştı `duraklatGecikme` (10 sn) sürmüşse ve duraklatılmamış en az iki kuyruk işi koşuyorsa adaylardan en son başlayanı duraklatılır. Aday: bu sürümün gözcüsüyle izlenen, `duraklatmaMuaf` (tarayıcı, VM) dışında bir sınıftan, arka planda koşan (`run_in_background`, `sira kos`), son `tekrarBekleme` (5 dk) içinde devam ettirilmemiş iş. Tek koşan iş hiçbir zaman kendiliğinden duraklatılmaz; duraklatılmış iş kuyrukta duraklatılmamış başka iş kalmayınca hemen devam eder (`devam` nedeni `tekKaldi`), sıkışma sürse de. Zorlanıyor kademesinde duraklatma olmaz. Sıkışma sürerse `duraklatGecikme` arayla bir sonraki duraklatılır. Kademe sıkıştıdan inince duraklatılanlar `devamAraligi` (30 sn) arayla birer birer, en uzun duranı önce devam eder. Kendiliğinden devamdan sonra `tekrarBekleme` boyunca hiçbir iş kendiliğinden duraklatılmaz (devam edenin sayfaları geri okunurken sıkışma yeniden görünür; döngü olmasın). `enUzunDuraklatma` (10 dk) dolan iş sıkışma sürse de devam eder; aynı turda başka iş duraklatılmaz.
 - Ön plandaki işler varsayılan olarak kendiliğinden duraklatılmaz: Claude'un Bash süresi duvar saatiyle işler, duran komut süresini doldurup sonlandırılabilir. Arka plan görevinde böyle süre yok. Duvar saati zaman aşımı olan testler (Playwright, vitest `testTimeout`) arka planda da duraklamadan etkilenebilir; bu yüzden yalnız sıkışmada ve en genç iş duraklatılır.
 - Duraklatılmış iş sahipsiz kalmaz: gözcü SIGTERM/SIGHUP/SIGINT alınca, bilet silinince ya da başka sahibe geçince önce devam ettirir; kuyruk ya da kendiliğinden duraklatma kapatılınca devam eder; SIGKILL ile ölen gözcünün işini öbür gözcüler ve `temizle` (her `sira al`, `sira durum`, uygulama) devam ettirir. Durdurulan süreçler pid + başlangıç zamanıyla bilete yazılır; ağaçtan kopmuş (ebeveyni ölmüş) olanlar da sürdürülür. sira güncellenirse koşan eski gözcüler kendi işlerini yönetmeye devam eder; eski gözcülü iş duraklatılamaz.
 - Duraklatılmış işin rezervi sayılmaya devam eder; iş `kosanlar` içinde `duraklatildi: true` ile görünür. Günlüğe `duraklatildi` (neden) ve `devam` (neden, süre) yazılır; `bitti` satırında `duraklatmaSayisi`, `duraklatmaSn`.
@@ -86,7 +98,7 @@ sira projeler [--json] klasör kökü başına bellek ayak izi (yan etkisiz)
 
 Başka araçlar sira'yı yalnız komut satırından kullanır. Aşağıdaki alanlar kararlıdır: adları ve anlamları değişmez; yeni alan eklenebilir, ad ya da anlam değişirse `surum` artar.
 
-`sira durum --json` (`surum` 3; 3'te `kosanlar` duraklatılmış işleri de içerir, `nedenTuru` `onay` değerini alabilir):
+`sira durum --json` (`surum` 4; 3'te `kosanlar` duraklatılmış işleri de içerir, `nedenTuru` `onay` değerini alabilir; 4'te iki kademeli kapı: `sikisma.kademe`, `nedenTuru` `zorlaniyor` ve `zorlanmaBuyuk`):
 
 | Alan | Anlamı |
 |---|---|
@@ -94,22 +106,26 @@ Başka araçlar sira'yı yalnız komut satırından kullanır. Aşağıdaki alan
 | `etkin`, `kapiAcik`, `neden` | kuyruk açık mı, makine kapısı açık mı, kapalıysa nedeni |
 | `islemci`, `islemciKullanici`, `islemciSistem`, `bellekDolu`, `basinc`, `yuk1` | makine ölçüleri |
 | `bellek` | `ramMB`, `odaMB`, `tavanMB`, `butceMB`, `rezervMB`, `bosMB`, `swapMB` |
-| `sikisma` | `sikisiyor`, `olculdu`, `aciklama`, `esik`, `hizlar`, `baslangic`, `sakinSiden` |
+| `sikisma` | `sikisiyor` (yalnız sıkıştı kademesi, eskisi gibi), `olculdu`, `aciklama`, `esik`, `hizlar` (`swapin`, `swapout`, `decomp`, `comp`, `pencere`), `baslangic` (sıkıştının başlangıcı), `sakinSiden` (sıkıştıdan iniş sayacı) |
+| `sikisma.kademe` | 4: `sakin` \| `zorlaniyor` \| `sikisti` (kritik basınç da `sikisti`); ekrandaki Sakin / Zorlanıyor / Sıkıştı ile aynı kaynak |
+| `sikisma.anlik`, `sikisma.kalan` | 4: son ölçümün kendi kademesi; kademenin inmesine kalan sn |
+| `sikisma.zorlanmaBaslangic`, `sikisma.zorlanmaSakinSiden` | 4: zorlanıyor (ya da üstü) kademesinin başlangıcı, sakine iniş sayacı |
+| `sikisma.esik` | `swapinKapat`, `decompKapat` (zorlanıyor), `agirSwapin`, `agirSwapout`, `agirDecomp` (sıkıştı), `zorlanmaEnBuyukMB`, `sakinSure`; `swapinAc`, `decompAc` (eski, karar vermez) |
 | `kosanlar`, `bekleyenler`, `rezerveler` | bilet dizileri (aşağıda) |
 | `kuyrukDisi` | `pid`, `ad`, `komut`, `bellekMB`, `sure` |
 | `duraklatilan`, `retKuraliSayisi` | duraklatılmış koşan iş sayısı, ret kuralı sayısı (3) |
 
-Bilet: `id`, `fis`, `gise`, `sinif`, `oturum` (kısa oturum adı), `komut` (ham komutun ilk satırı), `durum`, `bekleme`, `kosma`, `tahminMB`, `tahminKaynak`, `tahminAciklama`, `rezervMB`, `canliMB`, `tepeMB`, `gozcuPid`, `neden`, `nedenTuru` (`ayniIs`, `soguma`, `onay`, `bellek`, `buyukIs`, `sikisma`, …), `yer`, `sogumaSonu`, `anahtar`; işin kimliği: `oturumKimlik`, `oturumBasligi` (kısaltılmamış), `oturumBaslikKaynagi` (`ad`, `ozelBaslik`, `aiBaslik`, `turetilmis`), `ajan`, `transcript`, `oturumPid`, `tty`, `isAdi` ("swift build", "vue-tsc"), `proje`. Boş alan yazılmaz. Sürüm 3 ekleri: `arkaPlan`, `onay` (kullanıcı onayladı), `duraklatildi` (koşanlarda), `duraklatma` (`baslangic`, `neden`: `elle` | `sikisma`, `sure`, `surecSayisi`), `duraklatmaSayisi`, `duraklatmaSn`.
+Bilet: `id`, `fis`, `gise`, `sinif`, `oturum` (kısa oturum adı), `komut` (ham komutun ilk satırı), `durum`, `bekleme`, `kosma`, `tahminMB`, `tahminKaynak`, `tahminAciklama`, `rezervMB`, `canliMB`, `tepeMB`, `gozcuPid`, `neden`, `nedenTuru` (`ayniIs`, `soguma`, `onay`, `bellek`, `buyukIs`, `sikisma`, `zorlaniyor`, `zorlanmaBuyuk`, …), `yer`, `sogumaSonu`, `anahtar`; işin kimliği: `oturumKimlik`, `oturumBasligi` (kısaltılmamış), `oturumBaslikKaynagi` (`ad`, `ozelBaslik`, `aiBaslik`, `turetilmis`), `ajan`, `transcript`, `oturumPid`, `tty`, `isAdi` ("swift build", "vue-tsc"), `proje`. Boş alan yazılmaz. Sürüm 3 ekleri: `arkaPlan`, `onay` (kullanıcı onayladı), `duraklatildi` (koşanlarda), `duraklatma` (`baslangic`, `neden`: `elle` | `sikisma`, `sure`, `surecSayisi`), `duraklatmaSayisi`, `duraklatmaSn`.
 
 `sira projeler --json` (`surum` 1): `zaman`, `projeler[]`: `kok` (git ana depo kökü), `ad`, `toplamMB`, `surecSayisi`, `oturumlar` (Claude oturum adları), `kuyrukIsleri` (fişler), `enBuyukler[]` (`pid`, `ad`, `mb`, `komut`). Süreç kendi klasörünün köküne, kökü yoksa en yakın atasınınkine yazılır.
 
-Günlük (`gunluk.jsonl`) `bitti` satırı: `cikis`, `sinyal`, `bitis` (`basarili`, `hata`, `sinyal`, `bellek`, `bilinmiyor`; Faz 3: `supheli`), `bellekNeden`, `butceMB` ve işin kimliği alanları (`basladi`'da da); Faz 3'te `duraklatmaSayisi`, `duraklatmaSn`. Yeni olaylar: `reddedildi` (`kural`, `mesaj`, `kuralKoku`), `duraklatildi` (`neden`, `surecSayisi`), `devam` (`neden`: `elle`, `sakinlesti`, `sureDoldu`, `kapatildi`, `gozcuYok`; `duraklatmaNeden`, `sure`).
+Günlük (`gunluk.jsonl`) `bitti` satırı: `cikis`, `sinyal`, `bitis` (`basarili`, `hata`, `sinyal`, `bellek`, `bilinmiyor`; Faz 3: `supheli`), `bellekNeden`, `butceMB` ve işin kimliği alanları (`basladi`'da da); Faz 3'te `duraklatmaSayisi`, `duraklatmaSn`. Yeni olaylar: `reddedildi` (`kural`, `mesaj`, `kuralKoku`), `duraklatildi` (`neden`, `surecSayisi`), `devam` (`neden`: `elle`, `sakinlesti`, `sureDoldu`, `kapatildi`, `gozcuYok`, `tekKaldi`; `duraklatmaNeden`, `sure`). `olcum.jsonl` satırı: `zaman`, `swapin`, `swapout`, `decomp`, `comp`, `pencere`, `sikisma` (sıkıştı kademesi; sürüm 1 satırlarında tek kademeli kapı), `kademe`, `anlik`, `odaMB`, `basinc`, `kullanici`, `sistem`.
 
 `sira kural --json` (`surum` 1): `kurallar[]`: `no`, `komut`, `kok`, `mesaj`.
 
 ## Ayarlar
 
-`~/.config/sira/ayarlar.json` ya da Ayarlar penceresi (⌘,). Eksik alan varsayılanı alır.
+`~/.config/sira/ayarlar.json` ya da Ayarlar penceresi (⌘,). Eksik alan varsayılanı alır. Dosya `surum` taşır (2); sürümsüz (1) dosya okunurken eski uygulamanın yazdığı eski varsayılanlar yenisine taşınır, elle verilen değer kalır: `decompKapat` 150 000 → 80 000, `sakinSure` 30 → 15. `otomatikDuraklat` taşınmaz (dosyada yazılı değer kalır; eksikse false).
 
 | Alan | Varsayılan | Anlamı |
 |---|---|---|
@@ -121,9 +137,11 @@ Günlük (`gunluk.jsonl`) `bitti` satırı: `cikis`, `sinyal`, `bitis` (`basaril
 | `bellekTavani` | 0 | Kuyruk işlerinin bellek tavanı (MB); 0 = RAM'in yarısı |
 | `sinifBellek` | agir 2048, tarayici 1536, vm 4096 | Geçmişi olmayan işin tahmini (MB) |
 | `gecmisCarpani` | 1.2 | Geçmiş tepe ayak izinin çarpanı |
-| `swapinKapat` / `swapinAc` | 2500 / 1250 | Sıkışma kapısı, swapin sayfa/sn |
-| `decompKapat` / `decompAc` | 150000 / 75000 | Sıkışma kapısı, decompress sayfa/sn |
-| `sakinSure` | 30 | Kapının açılması için gereken sakin süre (sn) |
+| `swapinKapat` / `decompKapat` | 2500 / 80000 | Zorlanıyor (hafif) kademesi: swapin YA DA decompress bunu geçerse (sayfa/sn) |
+| `agirSwapin` / `agirSwapout` / `agirDecomp` | 4000 / 2000 / 100000 | Sıkıştı (ağır) kademesi: (swapin VE swapout) YA DA decompress bunu geçerse |
+| `zorlanmaEnBuyukMB` | 2048 | Zorlanıyor kademesinde başlayabilecek işin en büyük tahmini (MB) |
+| `swapinAc` / `decompAc` | 1250 / 75000 | Eski tek kademeli kapının açılma eşikleri; sürüm 2'den beri karar vermez, okunur ve yazılır |
+| `sakinSure` | 15 | Ölçümler kademenin altına indikten sonra kademenin inmesi için geçmesi gereken sn |
 | `hizPenceresi` | 10 | Hızların ortalandığı pencere (sn) |
 | `buyukIsOnceligi` | 600 | Belleğe sığmadan bu kadar bekleyen iş arkasındakilerin önünü keser (sn) |
 | `fanKipi` | oto | oto, sessiz, dengeli, tam |
@@ -139,7 +157,9 @@ Günlük (`gunluk.jsonl`) `bitti` satırı: `cikis`, `sinyal`, `bitis` (`basaril
 
 | `cokBuyukOran` / `cokBuyukFarkMB` | 1.25 / 1536 | Çok büyük iş ölçütü (oda × oran YA DA oda + fark); 0 = o ölçüt kapalı |
 | `retKurallari` | [] | Bu Mac'te koşmayan komutlar: `[{"komut": "vue-tsc", "kok": "/yol/proje", "mesaj": "…"}]` |
-| `otomatikDuraklat` | true | Sıkışmada en son başlayan arka plan işini duraklatır |
+| `otomatikDuraklat` | false | Sıkıştı kademesinde (taze ölçümle) en son başlayan arka plan işini duraklatır |
+| `duraklatmaMuaf` | ["tarayici", "vm"] | Kendiliğinden duraklatılmayan sınıflar (duvar saatine duyarlı) |
+| `surum` | 2 | Ayar dosyasının biçimi |
 | `duraklatGecikme` | 10 | Sıkışma bu kadar sürünce (ve iki duraklatma arasında) beklenen sn |
 | `devamAraligi` | 30 | Sıkışma geçince duraklatılanların birer birer devam aralığı (sn) |
 | `tekrarBekleme` | 300 | Kendiliğinden devamdan sonra kendiliğinden duraklatma yapılmayan süre (sn) |
@@ -187,7 +207,7 @@ Hook her hata durumunda sessiz kalır, komut olduğu gibi koşar. Hook yolu kili
 swift test -j 3        # karar ve sınıflandırma birim testleri
 scripts/dene.sh        # geçici klasörde uçtan uca deneme (Faz 2 ve 3 dahil), gerçek kuyruğa dokunmaz; sinyal yalnız kendi deneme süreçlerine
 # Bir ekranı pencere açmadan resme çizer (genel, isler, gecmis, gecmis-tum, ayarlar-genel|sinirlar|komutlar|fan, menu).
-# --ornek dolu|bos|sikisma|kapali|onay|duraklatma uydurma veriyle çizer, gerçek kuyruğa dokunmaz; --boyut 1040x640 pencere boyu.
+# --ornek dolu|bos|sikisma|kapali|onay|duraklatma|zorlaniyor uydurma veriyle çizer, gerçek kuyruğa dokunmaz; --boyut 1040x640 pencere boyu.
 # --ornek verilmezse SIRA_DIZIN klasörünü okur VE ona yazar: gerçek veriyle bakmak için ~/.config/sira'nın kopyasını ver.
 .build/debug/SiraApp --resim /tmp/ekran.png --ekran isler --ornek dolu
 scripts/ekran-cek.sh /tmp/ekranlar   # bütün ekranlar, bütün haller ve en küçük boy

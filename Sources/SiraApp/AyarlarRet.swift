@@ -86,7 +86,8 @@ struct BuyukIsVeDuraklatmaAyarlari: View {
         }
         AyarGrubu(baslik: "Duraklatma") {
             AyarSatiri(etiket: "Bellek sıkışınca en son başlayan iş duraklatılsın",
-                       aciklama: "Yalnız arka planda koşan işler. Tek koşan iş duraklatılmaz", ilk: true) {
+                       aciklama: "Yalnız sıkıştı seviyesinde ve arka planda koşan işler. Tarayıcı ve sanal makine "
+                           + "duraklatılmaz. Tek kalan iş hemen devam eder", ilk: true) {
                 anahtar(a.otomatikDuraklat) { v in d.ayarKaydet { $0.otomatikDuraklat = v } }
             }
             AyarSatiri(etiket: "Sıkışma ne kadar sürünce", aciklama: nil) {

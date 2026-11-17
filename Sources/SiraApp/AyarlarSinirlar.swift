@@ -35,34 +35,38 @@ struct SinirAyarlari: View {
                 }
             }
         }
-        AyarGrubu(baslik: "İleri") {
+        AyarGrubu(baslik: "İleri: bellek zorlanıyor (işler tek tek başlar)") {
             let h = d.makine.sikisma.hizlar
-            AyarSatiri(etiket: "Swap'ten okuma bu hızı geçerse bellek sıkıştı sayılsın",
-                       aciklama: simdi(h.map { Metin.mbSn(sayfa: $0.swapin) }), ilk: true) {
-                AyarSurgusu(deger: Metin.mbSn(sayfa: Double(a.swapinKapat)).rounded(), aralik: 10...400, adim: 5,
-                            yazi: { Metin.hiz($0) }) { v in
-                    d.ayarKaydet { $0.swapinKapat = Metin.sayfa(mbSn: v); $0.swapinAc = Metin.sayfa(mbSn: v / 2) }
+            hizSatiri("Swap'ten okuma bu hızı geçerse", h?.swapin, \.swapinKapat, 10...400, 5, ilk: true)
+            hizSatiri("Ya da sıkıştırılmış bellek açma bu hızı geçerse", h?.decomp, \.decompKapat, 500...8000, 100)
+            AyarSatiri(etiket: "Zorlanırken başlayabilecek en büyük iş",
+                       aciklama: "Daha çok isteyen iş zorlanma geçince başlar") {
+                AyarSayaci(deger: a.zorlanmaEnBuyukMB, aralik: 256...16384, adim: 256, yazi: { Metin.bellek(mb: $0) }) { v in
+                    d.ayarKaydet { $0.zorlanmaEnBuyukMB = v }
                 }
             }
-            AyarSatiri(etiket: "Sıkıştırılmış bellek açma bu hızı geçerse bellek sıkıştı sayılsın",
-                       aciklama: simdi(h.map { Metin.mbSn(sayfa: $0.decomp) })) {
-                AyarSurgusu(deger: Metin.mbSn(sayfa: Double(a.decompKapat)).rounded(), aralik: 500...8000, adim: 100,
-                            yazi: { Metin.hiz($0) }) { v in
-                    d.ayarKaydet { $0.decompKapat = Metin.sayfa(mbSn: v); $0.decompAc = Metin.sayfa(mbSn: v / 2) }
-                }
-            }
-            AyarSatiri(etiket: "Sıkışma bitince işler ne kadar sakinlik beklesin",
-                       aciklama: "Hızlar bu süre boyunca yarısının altında kalınca yeni iş başlar") {
-                AyarSayaci(deger: a.sakinSure, aralik: 10...120, adim: 5, yazi: { "\($0) sn" }) { v in
+        }
+        AyarGrubu(baslik: "İleri: bellek sıkıştı (yeni iş başlamaz)") {
+            let h = d.makine.sikisma.hizlar
+            hizSatiri("Swap'ten okuma bu hızı geçerse", h?.swapin, \.agirSwapin, 10...800, 5, ilk: true)
+            hizSatiri("Aynı anda swap'e yazma da bu hızı geçerse", h?.swapout, \.agirSwapout, 5...800, 5)
+            hizSatiri("Ya da sıkıştırılmış bellek açma bu hızı geçerse", h?.decomp, \.agirDecomp, 500...8000, 100)
+            AyarSatiri(etiket: "Hızlar düştükten sonra ne kadar sakinlik beklensin",
+                       aciklama: "Bu süre sınırın altında kalınca baskı bir kademe iner") {
+                AyarSayaci(deger: a.sakinSure, aralik: 5...120, adim: 5, yazi: { "\($0) sn" }) { v in
                     d.ayarKaydet { $0.sakinSure = v }
                 }
             }
         }
     }
 
-    /// "Şu an 12 MB/sn. Yarısının altına inince yeniden başlar."
-    private func simdi(_ mbSn: Double?) -> String {
-        (mbSn.map { "Şu an \(Metin.hiz($0)). " } ?? "") + "Yarısının altına inince işler yeniden başlar"
+    /// Hız eşiği satırı: kaydırıcı MB/sn gösterir, ayara sayfa/sn yazar; açıklamada şimdiki hız.
+    private func hizSatiri(_ etiket: String, _ simdiki: Double?, _ alan: WritableKeyPath<Ayarlar, Int>,
+                           _ aralik: ClosedRange<Double>, _ adim: Double, ilk: Bool = false) -> some View {
+        AyarSatiri(etiket: etiket, aciklama: simdiki.map { "Şu an \(Metin.hiz(Metin.mbSn(sayfa: $0)))" }, ilk: ilk) {
+            AyarSurgusu(deger: Metin.mbSn(sayfa: Double(d.ayarlar[keyPath: alan])).rounded(), aralik: aralik, adim: adim,
+                        yazi: { Metin.hiz($0) }) { v in d.ayarKaydet { $0[keyPath: alan] = Metin.sayfa(mbSn: v) } }
+        }
     }
 
     private func ilkKosu(_ etiket: String, _ aciklama: String?, _ s: String) -> some View {

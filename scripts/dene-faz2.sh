@@ -112,7 +112,7 @@ echo "21. sira kos sinyalle biten çocukta 128 + sinyal döndürür"
 bekle "$?" 137 "kos: SIGKILL → 137"
 
 echo "22. Dış sözleşme: durum ve projeler şema sürümü, projeler hızlı"
-bekle "$("$SIRA" durum --json | jq -r .surum)" 3 "durum --json surum 3"
+bekle "$("$SIRA" durum --json | jq -r .surum)" 4 "durum --json surum 4"
 bas=$(perl -MTime::HiRes=time -e 'print time')
 p=$("$SIRA" projeler --json)
 bit=$(perl -MTime::HiRes=time -e 'print time')

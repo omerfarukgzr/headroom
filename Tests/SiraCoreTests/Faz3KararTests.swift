@@ -130,7 +130,7 @@ final class Faz3KararTests: XCTestCase {
         XCTAssertEqual(a.cokBuyukOran, 1.25)
         XCTAssertEqual(a.cokBuyukFarkMB, 1536)
         XCTAssertEqual(a.retKurallari, [])
-        XCTAssertTrue(a.otomatikDuraklat)
+        XCTAssertFalse(a.otomatikDuraklat, "sürüm 2: kalibre edilene kadar kapalı")
         XCTAssertFalse(a.onPlanDuraklat)
         let yeni = #"{"retKurallari": [{"komut": "vue-tsc", "mesaj": "PR'da koşar"}], "otomatikDuraklat": false}"#
         let b = try JSONDecoder().decode(Ayarlar.self, from: Data(yeni.utf8))

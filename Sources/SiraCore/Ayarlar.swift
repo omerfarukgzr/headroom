@@ -55,13 +55,25 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     public var sinifBellek: [String: Int] = ["agir": 2048, "tarayici": 1536, "vm": 4096]
     /// Geçmiş tepe ayak izinin çarpanı; tahmin = son koşuların en büyüğü × bu.
     public var gecmisCarpani = 1.2
-    /// Sıkışma kapısı (sayfa/sn, `hizPenceresi` saniyelik ortalama). Kapanma eşiği açılmadan yüksektir.
+    /// Bellek kapısı iki kademelidir (sayfa/sn, `hizPenceresi` saniyelik ortalama; `Ayarlar.anlikKademe`).
+    /// Hafif ("zorlanıyor"): swapin > `swapinKapat` YA DA decompress > `decompKapat`. İşler tek tek, yalnız küçükleri başlar.
     public var swapinKapat = 2500
+    public var decompKapat = 80_000
+    /// Ağır ("sıkıştı"): (swapin > `agirSwapin` VE swapout > `agirSwapout`) YA DA decompress > `agirDecomp`.
+    /// Hiçbir iş başlamaz; kendiliğinden duraklatma yalnız bunda.
+    public var agirSwapin = 4000
+    public var agirSwapout = 2000
+    public var agirDecomp = 100_000
+    /// Eski tek kademeli kapının açılma eşikleri. Ayar sürümü 2'den beri karar vermez; eski dosya bozulmasın diye
+    /// okunur ve yazılır.
     public var swapinAc = 1250
-    public var decompKapat = 150_000
     public var decompAc = 75_000
-    /// Sıkışma bittikten sonra kapının açılması için hızların açılma eşiğinin altında kalması gereken süre (sn).
-    public var sakinSure = 30
+    /// Kademe, ölçümler o kademenin altına indikten sonra bu kadar saniye orada kalınca bir alta iner
+    /// (sıkıştı → zorlanıyor → sakin). Bu sürede o kademeye yeniden çıkan bir ölçüm sayacı baştan başlatır.
+    public var sakinSure = 15
+    /// Hafif kademede (zorlanıyor) başlayabilecek işin en büyük tahmini (MB). Sınıf varsayılanı (2 048) geçebilsin
+    /// diye 2 048: geçmişi olmayan iş de koşup öğrenilebilir.
+    public var zorlanmaEnBuyukMB = 2048
     /// Hızların ortalandığı pencere (sn).
     public var hizPenceresi = 10
     /// Belleğe sığmadığı için bu kadar saniye bekleyen iş arkasındakilerin önünü keser; koşanlar bitince ona yer açılır.
@@ -100,8 +112,11 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     public var cokBuyukFarkMB = 1536
     /// "Bu Mac'te koşmayan komutlar": hook eşleşen komutu başlatmaz, kullanıcının mesajını oturuma verir.
     public var retKurallari: [RetKurali] = []
-    /// Bellek sıkışınca ve kuyruktan birden çok iş koşuyorsa en son başlayan arka plan işi duraklatılır.
-    public var otomatikDuraklat = true
+    /// Bellek sıkışınca (ağır kademe, taze ölçümle) ve kuyruktan birden çok iş koşuyorsa en son başlayan arka plan işi
+    /// duraklatılır. Gerçek koşulda kalibre edilene kadar kapalı.
+    public var otomatikDuraklat = false
+    /// Kendiliğinden duraklatılmayan sınıflar: tarayıcı ve sanal makine işleri duvar saatine duyarlıdır.
+    public var duraklatmaMuaf = ["tarayici", "vm"]
     /// Sıkışma bu kadar saniye sürünce ilk iş duraklatılır; iki duraklatma arasında da en az bu kadar beklenir.
     public var duraklatGecikme = 10
     /// Sıkışma geçince (kapı açılınca) duraklatılan işler bu aralıkla birer birer devam ettirilir (sn).
@@ -113,6 +128,9 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     public var enUzunDuraklatma = 600
     /// Kendiliğinden duraklatma ön planda koşan (Claude'un Bash süresi işleyen) işlere de uygulansın mı.
     public var onPlanDuraklat = false
+    /// Ayar dosyasının biçimi. 1: sürüm alanı yok, tek kademeli kapı. 2: iki kademeli kapı.
+    public var surum = Ayarlar.guncelSurum
+    public static let guncelSurum = 2
 
     public init() {}
 
@@ -156,6 +174,25 @@ public struct Ayarlar: Codable, Equatable, Sendable {
         tekrarBekleme = try c.decodeIfPresent(Int.self, forKey: .tekrarBekleme) ?? v.tekrarBekleme
         enUzunDuraklatma = try c.decodeIfPresent(Int.self, forKey: .enUzunDuraklatma) ?? v.enUzunDuraklatma
         onPlanDuraklat = try c.decodeIfPresent(Bool.self, forKey: .onPlanDuraklat) ?? v.onPlanDuraklat
+        agirSwapin = try c.decodeIfPresent(Int.self, forKey: .agirSwapin) ?? v.agirSwapin
+        agirSwapout = try c.decodeIfPresent(Int.self, forKey: .agirSwapout) ?? v.agirSwapout
+        agirDecomp = try c.decodeIfPresent(Int.self, forKey: .agirDecomp) ?? v.agirDecomp
+        zorlanmaEnBuyukMB = try c.decodeIfPresent(Int.self, forKey: .zorlanmaEnBuyukMB) ?? v.zorlanmaEnBuyukMB
+        duraklatmaMuaf = try c.decodeIfPresent([String].self, forKey: .duraklatmaMuaf) ?? v.duraklatmaMuaf
+        let dosyaSurumu = try c.decodeIfPresent(Int.self, forKey: .surum) ?? 1
+        if dosyaSurumu < 2 { surum1den2ye() }
+        surum = Ayarlar.guncelSurum
+    }
+
+    /// Sürüm 1 → 2 geçişi. Eski uygulama ayarı kaydederken bütün anahtarları yazdığı için dosyadaki eski varsayılanlar
+    /// kullanıcının seçimi sayılmaz; yalnız eski varsayılana eşit olan değer yeni varsayılana taşınır, elle verilmiş değer
+    /// kalır. `swapinKapat`/`decompKapat` artık hafif kademenin eşiğidir; `swapinAc`/`decompAc` karar vermez.
+    mutating func surum1den2ye() {
+        let v = Ayarlar()
+        if decompKapat == 150_000 { decompKapat = v.decompKapat }
+        if sakinSure == 30 { sakinSure = v.sakinSure }
+        // `otomatikDuraklat` taşınmaz: dosyada açıkça true yazıyorsa kullanıcının seçimi sayılır (eksikse yeni varsayılan
+        // false gelir). Kendiliğinden duraklatma artık yalnız taze sıkıştı ölçümünde ve muaf olmayan sınıfta olur.
     }
 
     /// Kuyruk boşken kalacak çalışma odası `odaMB` iken `istekMB`'lık iş çok büyük mü (onay ister mi)?

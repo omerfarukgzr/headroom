@@ -55,7 +55,7 @@ extension BaskiSeviyesi {
         switch self {
         case .sakin: return "Sakin"
         case .zorlaniyor: return "Zorlanıyor"
-        case .thrashing: return "Sıkıştı"
+        case .sikisti: return "Sıkıştı"
         }
     }
 
@@ -63,7 +63,7 @@ extension BaskiSeviyesi {
         switch self {
         case .sakin: return Tema.yesil
         case .zorlaniyor: return Tema.turuncu
-        case .thrashing: return Tema.kirmizi
+        case .sikisti: return Tema.kirmizi
         }
     }
 }

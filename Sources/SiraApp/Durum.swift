@@ -146,7 +146,8 @@ final class Durum: ObservableObject {
         islemciGecmisi.append(GrafikOrnegi(zaman: an, deger: m.islemci))
         if fan.sicaklik > 0 { sicaklikGecmisi.append(GrafikOrnegi(zaman: an, deger: fan.sicaklik)) }
         if let h = m.sikisma.hizlar {
-            let o = OlcumKaydi(zaman: an, swapin: h.swapin, decomp: h.decomp, sikisma: m.sikisma.sikisiyor)
+            let o = OlcumKaydi(zaman: an, swapin: h.swapin, decomp: h.decomp, sikisma: m.sikisma.sikisiyor,
+                               swapout: h.swapout, kademe: baski)
             baskiGecmisi.append(GrafikOrnegi(zaman: an, deger: o.oran(ayarlar), seviye: baski))
         }
         islemciGecmisi.removeAll { an - $0.zaman > 300 }

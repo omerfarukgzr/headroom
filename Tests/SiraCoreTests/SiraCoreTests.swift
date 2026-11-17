@@ -272,7 +272,8 @@ final class AyarlarTests: XCTestCase {
         XCTAssertEqual(a.sinifTahmini("agir"), 2048)
         XCTAssertEqual(a.sinifTahmini("vm"), 4096)
         XCTAssertEqual(a.swapinKapat, 2500)
-        XCTAssertEqual(a.sakinSure, 30)
+        XCTAssertEqual(a.sakinSure, 15)
+        XCTAssertEqual(a.decompKapat, 80_000)
         // Kısmi sınıf belleği varsayılanlarla birleşir.
         let k = try JSONDecoder().decode(Ayarlar.self, from: Data(#"{"sinifBellek": {"agir": 3000}}"#.utf8))
         XCTAssertEqual(k.sinifTahmini("agir"), 3000)

@@ -1,0 +1,151 @@
+import Darwin
+import Foundation
+import SiraCore
+
+/// `durum --json` şemasının sürümü. Alan eklemek sürümü değiştirmez; alan adı ya da anlamı değişirse artar.
+/// 1: sürüm alanı olmayan ilk biçim. 2: `surum`, `nedenTuru` (rezervelerde de), `sogumaSonu`, `anahtar`, işin kimliği
+/// (`oturumKimlik`, `oturumBasligi`, `oturumBaslikKaynagi`, `ajan`, `transcript`, `oturumPid`, `tty`, `isAdi`, `proje`);
+/// `oturum` artık alt ajan türünü içermez.
+/// 3: `kosanlar` duraklatılmış işleri de içerir (`duraklatildi`, `duraklatma`); `nedenTuru` yeni değer `onay`; yeni alanlar
+/// `arkaPlan`, `onay`, `duraklatmaSayisi`, `duraklatmaSn`; üstte `duraklatilan`, `retKuraliSayisi`.
+let DURUM_SEMA_SURUMU = 3
+
+/// `sira durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
+func durum(json: Bool) -> Int32 {
+    let ayar = Ayarlar.oku()
+    let makine = Olcer().oku(ayar: ayar)
+    let olcum = makine.kabulOlcumu
+    let kapi = makine.kapi(ayar)
+    let kuyruk = Kuyruk()
+    let an = simdi()
+    let g: Gorunum = kuyruk.kilitli {
+        kuyruk.temizle(simdi: an, ayarlar: ayar)
+        return kuyruk.gorunum()
+    }
+    let bd = BellekDurumu.hesapla(kosanlar: g.kosanlar, ayar: ayar, olcum: olcum)
+    let sonBaslatma = kuyruk.sonBaslatma()
+    func ayrinti(_ b: Bilet) -> KararAyrinti {
+        Kuyruk.kararAyrintili(id: b.id, kosanlar: g.kosanlar, bekleyenler: g.bekleyenler, ayarlar: ayar, olcum: olcum,
+                              simdi: an, sonBaslatma: sonBaslatma)
+    }
+    // Kuyruk dışı işlerde 100 MB altı gösterilmez (testler `SIRA_DIS_ENAZ_MB` ile düşürür).
+    let enAz = ProcessInfo.processInfo.environment["SIRA_DIS_ENAZ_MB"].flatMap(UInt64.init) ?? 100
+    let disIsler = KuyrukDisi.bul(kosanlar: g.kosanlar, enAzBayt: enAz * 1_048_576)
+    let s = makine.sikisma
+
+    if json {
+        func sozluk(_ b: Bilet) -> [String: Any] {
+            var d: [String: Any] = [
+                "id": b.id, "fis": b.fis, "gise": b.gise ?? 0, "sinif": b.sinif, "oturum": b.oturum, "komut": b.ozet,
+                "durum": b.durum.rawValue, "bekleme": Int(an - b.olusturma), "kosma": Int(an - (b.baslama ?? an)),
+                "tahminMB": b.tahmin(ayar), "tahminKaynak": b.tahminKaynak ?? "sinif", "rezervMB": b.rezervMB(ayar),
+            ]
+            if let v = b.tahminAciklama { d["tahminAciklama"] = v }
+            if let v = b.canliMB { d["canliMB"] = v }
+            if let v = b.tepeMB { d["tepeMB"] = v }
+            if let v = b.gozcuPid { d["gozcuPid"] = Int(v) }
+            if let v = b.bekleNeden, b.durum != .kosuyor { d["neden"] = v }
+            if let v = b.bekleTuru, b.durum != .kosuyor { d["nedenTuru"] = v }
+            if let v = b.sogumaSonu, v > an, b.sogumaAtla != true { d["sogumaSonu"] = Int(v) }
+            if let v = b.anahtar { d["anahtar"] = v }
+            if let v = b.arkaPlan { d["arkaPlan"] = v }
+            if b.onay == true { d["onay"] = true }
+            if b.durum == .kosuyor { d["duraklatildi"] = b.duraklatildi }
+            if let k = b.duraklatma {
+                d["duraklatma"] = ["baslangic": Int(k.baslangic), "neden": k.neden.rawValue, "sure": Int(an - k.baslangic),
+                                   "surecSayisi": k.surecler.count]
+            }
+            if let v = b.duraklatmaSayisi, v > 0 { d["duraklatmaSayisi"] = v; d["duraklatmaSn"] = Int(b.duraklatmaToplam ?? 0) }
+            for (k, v) in Kuyruk.kimlikAlanlari(b) { d[k] = v }
+            return d
+        }
+        let bekleyenler: [[String: Any]] = g.bekleyenler.map { b in
+            var d = sozluk(b)
+            let k = ayrinti(b)
+            if case .bekle(let neden, let yer) = k.karar {
+                d["neden"] = neden
+                d["yer"] = yer
+            } else {
+                d["neden"] = "başlıyor"
+            }
+            if let t = k.tur { d["nedenTuru"] = t.rawValue }
+            return d
+        }
+        var sikisma: [String: Any] = ["sikisiyor": s.sikisiyor, "olculdu": s.olculdu, "aciklama": s.aciklama(ayar, simdi: an),
+                                      "esik": ["swapinKapat": ayar.swapinKapat, "swapinAc": ayar.swapinAc,
+                                               "decompKapat": ayar.decompKapat, "decompAc": ayar.decompAc,
+                                               "sakinSure": ayar.sakinSure]]
+        if let h = s.hizlar {
+            sikisma["hizlar"] = ["swapin": Int(h.swapin), "swapout": Int(h.swapout), "decomp": Int(h.decomp),
+                                 "comp": Int(h.comp), "pencere": Int(h.pencere.rounded())]
+        }
+        if let v = s.baslangic { sikisma["baslangic"] = Int(v) }
+        if let v = s.sakinSiden { sikisma["sakinSiden"] = Int(v) }
+        let cikti: [String: Any] = [
+            "surum": DURUM_SEMA_SURUMU,
+            "etkin": ayar.etkin, "kapiAcik": kapi.acik, "neden": kapi.neden,
+            "islemci": Int(makine.islemci.rounded()), "islemciKullanici": Int(makine.islemciKullanici.rounded()),
+            "islemciSistem": Int(makine.islemciSistem.rounded()), "bellekDolu": makine.bellekDolu,
+            "basinc": makine.basinc, "yuk1": (makine.yuk1 * 10).rounded() / 10,
+            "bellek": ["ramMB": olcum.ramMB, "odaMB": bd.odaMB, "tavanMB": bd.tavanMB, "butceMB": bd.butceMB,
+                       "rezervMB": bd.rezervMB, "bosMB": bd.bosMB, "swapMB": Int(makine.swapKullanilan / 1_048_576)],
+            "sikisma": sikisma,
+            "duraklatilan": g.kosanlar.filter(\.duraklatildi).count, "retKuraliSayisi": ayar.retKurallari.count,
+            "kosanlar": g.kosanlar.map(sozluk), "bekleyenler": bekleyenler, "rezerveler": g.rezerveler.map(sozluk),
+            "kuyrukDisi": disIsler.map { ["pid": Int($0.pid), "ad": $0.ad, "komut": $0.komut,
+                                          "bellekMB": Int($0.bellek / 1_048_576), "sure": Int(an - $0.baslangic)] },
+        ]
+        if let veri = try? JSONSerialization.data(withJSONObject: cikti, options: [.prettyPrinted, .sortedKeys]) {
+            FileHandle.standardOutput.write(veri + Data("\n".utf8))
+        }
+        return 0
+    }
+
+    print("Makine: işlemci %\(Int(makine.islemci.rounded())) (kullanıcı %\(Int(makine.islemciKullanici.rounded())), "
+        + "sistem %\(Int(makine.islemciSistem.rounded())); sınır kullanıcı payında %\(ayar.islemciEsigi)), "
+        + "bellek %\(makine.bellekDolu) dolu, swap \(Bicim.bellek(makine.swapKullanilan)), basınç \(makine.basinc)")
+    print("Bellek: çalışma odası \(Bicim.mb(bd.odaMB)), tavan \(Bicim.mb(bd.tavanMB)), bütçe \(Bicim.mb(bd.butceMB)); "
+        + "koşanlar \(Bicim.mb(bd.rezervMB)) tutuyor, \(Bicim.mb(bd.bosMB)) yer var")
+    print("Sıkışma: " + s.aciklama(ayar, simdi: an))
+    if !ayar.etkin {
+        print("Kuyruk: KAPALI (komutlar sıraya girmeden koşar)")
+    } else {
+        print("Kuyruk: " + (kapi.acik ? "yeni iş alıyor (belleğe sığan)" : "yeni iş almıyor, \(kapi.neden)"))
+    }
+    let sinirlar = ayar.sinirlar.sorted { $0.key < $1.key }.map { "\(Sinif.ad($0.key)) \($0.value)" }.joined(separator: ", ")
+    print("Sınırlar: \(sinirlar), toplam \(ayar.toplam)")
+    func satir(_ b: Bilet, _ ek: String, _ alt: String? = nil) {
+        print("  \(b.fis)  \(b.id)  [\(Sinif.ad(b.sinif))]  \(b.oturum)  \(ek)\n      \(b.ozet)")
+        if let alt { print("      \(alt)") }
+    }
+    func tahmin(_ b: Bilet) -> String {
+        "tahmin \(Bicim.mb(b.tahmin(ayar)))" + (b.tahminAciklama.map { " (\($0))" } ?? " (sınıf varsayılanı)")
+    }
+    print("Koşan (\(g.kosanlar.count)):")
+    for b in g.kosanlar {
+        var olcu = tahmin(b)
+        if let c = b.canliMB { olcu += ", şu an \(Bicim.mb(c))" }
+        if let t = b.tepeMB { olcu += ", tepe \(Bicim.mb(t))" }
+        if let k = b.duraklatma {
+            olcu += "\n      duraklatıldı (\(k.neden == .elle ? "elle" : "bellek sıkıştı")), \(Bicim.suredir(an - k.baslangic)); `sira devam \(b.fis)` sürdürür"
+        }
+        satir(b, "\(Bicim.suredir(an - (b.baslama ?? an))) koşuyor", olcu)
+    }
+    print("Bekleyen (\(g.bekleyenler.count)):")
+    for b in g.bekleyenler {
+        var alt = tahmin(b)
+        if case .bekle(let neden, _) = ayrinti(b).karar { alt += "\n      neden: \(neden)" }
+        satir(b, "\(Bicim.suredir(an - b.olusturma)) bekliyor", alt)
+    }
+    if !g.rezerveler.isEmpty {
+        print("Yeri tutulan (\(g.rezerveler.count)):")
+        for b in g.rezerveler { satir(b, "\(Bicim.sure(an - b.sonGorulme)) önce ayrıldı", b.bekleNeden.map { "son neden: \($0)" }) }
+    }
+    if !disIsler.isEmpty {
+        print("Kuyruk dışı ağır işler (\(disIsler.count)):")
+        for d in disIsler {
+            print("  pid \(d.pid)  \(Bicim.bellek(d.bellek))  \(Bicim.suredir(an - d.baslangic)) koşuyor\n      \(d.komut)")
+        }
+    }
+    return 0
+}

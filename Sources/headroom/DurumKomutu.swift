@@ -57,6 +57,7 @@ func durum(json: Bool) -> Int32 {
             if let v = b.anahtar { d["anahtar"] = v }
             if let v = b.arkaPlan { d["arkaPlan"] = v }
             if b.onay == true { d["onay"] = true }
+            if let k = b.kacak { d["kacak"] = ["zaman": Int(k.zaman), "canliMB": k.canliMB, "sinirMB": k.sinirMB] }
             if b.durum == .kosuyor { d["duraklatildi"] = b.duraklatildi }
             if let k = b.duraklatma {
                 d["duraklatma"] = ["baslangic": Int(k.baslangic), "neden": k.neden.rawValue, "sure": Int(an - k.baslangic),

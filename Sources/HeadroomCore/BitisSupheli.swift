@@ -22,6 +22,10 @@ extension Bitis {
                 + "Tepe ayak izi \(g.tepeMB.map(Bicim.mb) ?? "ölçülemedi"), başlarkenki bütçe \(Bicim.mb(g.butceMB)); "
                 + "şu an \(Bicim.mb(g.bosMB)) yer var (çalışma odası \(Bicim.mb(g.odaMB))).",
         ]
+        // Tepe tahminin çok üstündeyse sıkışmayı iş kendisi üretmiştir (18 Kas 2026: A255, A260).
+        if kendisiSisti(g) {
+            satirlar.append(sismeCumlesi(tahminMB: g.tahminMB, tepeMB: g.tepeMB))
+        }
         if let son = boruHattiSonu(komut) {
             satirlar.append("Komut bir boru hattı: çıkış kodu son komuta (\(son)) aittir ve asıl aracın nasıl bittiğini göstermez; "
                 + "asıl araç bellek baskısında sonlandırılmış olabilir.")

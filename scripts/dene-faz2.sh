@@ -112,11 +112,11 @@ echo "21. headroom kos sinyalle biten çocukta 128 + sinyal döndürür"
 bekle "$?" 137 "kos: SIGKILL → 137"
 
 echo "22. Dış sözleşme: durum ve projeler şema sürümü, projeler hızlı"
-bekle "$("$HR" durum --json | jq -r .surum)" 4 "durum --json surum 4"
+bekle "$("$HR" durum --json | jq -r .surum)" 5 "durum --json surum 5"
 bas=$(perl -MTime::HiRes=time -e 'print time')
 p=$("$HR" projeler --json)
 bit=$(perl -MTime::HiRes=time -e 'print time')
 ms=$(perl -e "print int(($bit - $bas) * 1000)")
-bekle "$(jq -r .surum <<<"$p")" 1 "projeler --json surum 1"
+bekle "$(jq -r .surum <<<"$p")" 2 "projeler --json surum 2"
 bekle "$(jq -r '.projeler | type' <<<"$p")" array "projeler dizi"
 [ "$ms" -lt 1000 ] && tamam "projeler $ms ms sürdü ($(jq -r '.projeler | length' <<<"$p") proje)" || hata "projeler yavaş: $ms ms"

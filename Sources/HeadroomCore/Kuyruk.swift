@@ -152,7 +152,7 @@ public final class Kuyruk {
             || (b.sonSikisma.map { simdi - $0 <= Bitis.sikismaPayi } ?? false)
         let tahmin = b.tahminMB ?? Ayarlar.oku().sinifTahmini(b.sinif)
         let karar = Bitis.siniflandir(BitisOlgusu(cikis: b.cikis, sinyal: b.sinyal, tepeMB: b.tepeMB, tahminMB: tahmin,
-                                                  butceMB: b.butceMB, sikisma: sikisma))
+                                                  butceMB: b.butceMB, sikisma: sikisma, kacak: b.kacak))
         var ek: [String: Any] = ["sure": sure, "bitis": karar.tur.rawValue]
         if let t = b.tepeMB { ek["tepeMB"] = t }
         if let t = b.tahminMB { ek["tahminMB"] = t }
@@ -161,6 +161,10 @@ public final class Kuyruk {
         if let s = karar.sinyal { ek["sinyal"] = Int(s) }
         if let g = karar.gerekce { ek["bellekNeden"] = g }
         if let v = b.butceMB { ek["butceMB"] = v }
+        if let k = b.kacak {
+            ek["kacakMB"] = k.canliMB
+            ek["kacakSiniriMB"] = k.sinirMB
+        }
         // Duraklatılmışken biten işin (sahip öldü) ağaçtan kopmuş durdurulmuş çocukları kalmasın.
         var toplam = b.duraklatmaToplam ?? 0
         if let d = b.duraklatma {
@@ -173,10 +177,12 @@ public final class Kuyruk {
         }
         gunlukYaz(olay: "bitti", bilet: b, simdi: simdi, ek: ek)
         let tepe = b.tepeMB ?? 0
-        if let anahtar = b.anahtar, tepe > 0 || karar.tur == .bellek || karar.tur == .supheli {
-            let bellek: Bool? = karar.tur == .bilinmiyor ? nil : (karar.tur == .bellek || karar.tur == .supheli)
+        if let anahtar = b.anahtar, tepe > 0 || [.bellek, .supheli, .kacak].contains(karar.tur) {
+            // Kaçak kaydı yazılır (geçmişte görünsün) ama `bellek` nil'dir ve `kacak` taşır: tahmine ve soğumaya girmez.
+            let bellek: Bool? = [.bilinmiyor, .kacak].contains(karar.tur) ? nil : (karar.tur == .bellek || karar.tur == .supheli)
             BellekGecmisi.ekle(anahtar: anahtar, kayit: BellekKaydi(tepeMB: tepe, sure: Int(sure), zaman: simdi,
-                                                                    cikis: b.cikis, bellek: bellek, fis: b.fis))
+                                                                    cikis: b.cikis, bellek: bellek, fis: b.fis,
+                                                                    kacak: karar.tur == .kacak ? true : nil))
         }
         sil(b.id)
         return karar

@@ -152,6 +152,12 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     public var enUzunDuraklatma = 600
     /// Kendiliğinden duraklatma ön planda koşan (Claude'un Bash süresi işleyen) işlere de uygulansın mı.
     public var onPlanDuraklat = false
+    /// Kaçak iş: koşan işin ağaç ayak izi Mac'in fiziksel kapasitesini (`kapasiteMB`) aşınca gözcü işin ağacını
+    /// durdurur (SIGTERM, kısa süre sonra SIGKILL). Bu sınırın altındaki iş, tahmini ne kadar aşarsa aşsın, durdurulmaz.
+    public var kacakDurdur = true
+    /// Mac'in fiziksel kapasitesi (MB). 0: RAM × `Ayarlar.kapasiteCarpani` (16 GB'da 24 GB). Kaçak durdurma sınırı ve
+    /// tahminde yok sayılan "imkânsız" geçmiş ölçümlerin sınırı aynı sayıdır.
+    public var kacakSiniri = 0
     /// Ayar dosyasının biçimi. 1: sürüm alanı yok, tek kademeli kapı. 2: iki kademeli kapı.
     public var surum = Ayarlar.guncelSurum
     public static let guncelSurum = 2
@@ -205,6 +211,8 @@ public struct Ayarlar: Codable, Equatable, Sendable {
         agirDecomp = try c.decodeIfPresent(Int.self, forKey: .agirDecomp) ?? v.agirDecomp
         zorlanmaEnBuyukMB = try c.decodeIfPresent(Int.self, forKey: .zorlanmaEnBuyukMB) ?? v.zorlanmaEnBuyukMB
         duraklatmaMuaf = try c.decodeIfPresent([String].self, forKey: .duraklatmaMuaf) ?? v.duraklatmaMuaf
+        kacakDurdur = try c.decodeIfPresent(Bool.self, forKey: .kacakDurdur) ?? v.kacakDurdur
+        kacakSiniri = try c.decodeIfPresent(Int.self, forKey: .kacakSiniri) ?? v.kacakSiniri
         let dosyaSurumu = try c.decodeIfPresent(Int.self, forKey: .surum) ?? 1
         if dosyaSurumu < 2 { surum1den2ye() }
         surum = Ayarlar.guncelSurum
@@ -234,6 +242,18 @@ public struct Ayarlar: Codable, Equatable, Sendable {
 
     /// Geçmişi olmayan işin tahmini (MB).
     public func sinifTahmini(_ sinif: String) -> Int { max(64, sinifBellek[sinif] ?? sinifBellek["agir"] ?? 2048) }
+
+    /// `kacakSiniri` 0 iken kapasite = RAM × bu. İşin ayak izi (`ri_phys_footprint`) sıkıştırılmış ve swap'teki kısmı
+    /// sıkıştırılmamış boyuyla sayar; 16 GB'lık Mac'te 24 GB, RAM'e bu Mac'in olağan swap'i (7–9 GB) eklenmiş kadardır.
+    public static let kapasiteCarpani = 1.5
+
+    /// Mac'in fiziksel kapasitesi (MB): kaçak durdurma sınırı, tahminde bunun üstündeki geçmiş ölçüm sayılmaz.
+    /// RAM bilinmiyorsa (0) ve elle sınır yoksa nil. Saf.
+    public func kapasiteMB(ramMB: Int) -> Int? {
+        if kacakSiniri > 0 { return kacakSiniri }
+        guard ramMB > 0 else { return nil }
+        return Int((Double(ramMB) * Ayarlar.kapasiteCarpani).rounded())
+    }
 
     /// Bellek tavanı (MB); 0 ise RAM'in yarısı.
     public func tavanMB(ramMB: Int) -> Int { bellekTavani > 0 ? bellekTavani : max(1024, ramMB / 2) }

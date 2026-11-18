@@ -13,6 +13,9 @@ import HeadroomCore
 /// bırakmaz: SIGTERM/SIGHUP/SIGINT aldığında, bilet silindiğinde ya da başka sahibe geçtiğinde önce devam ettirir.
 /// SIGKILL'i yakalayamaz; o zaman başka gözcüler ve `temizle` (`Kuyruk.yetimleriDevamEttir`) devam ettirir.
 /// Kendisi düşük öncelikte koşar.
+///
+/// 18 Kas 2026: ağaç ayak izi Mac'in fiziksel kapasitesini aşan (kaçak) işi de durdurur (`Kacak`). Sınırın altındaki iş
+/// hiçbir zaman durdurulmaz.
 func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
     for s in [SIGHUP, SIGINT, SIGTERM, SIGPIPE] { signal(s, SIG_IGN) }
     let kq = kqueue()
@@ -40,6 +43,7 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
     let baslangic = ilk.sahipBaslangic
     let benimBaslangic = Surecler.bilgi(getpid())?.baslangic
     var tepe = ilk.tepeMB ?? 0
+    let ramMB = Kacak.fizikselRamMB
     var sikismaGordu: Double?
     // Son bilinen duraklatma kaydı: bilet silinse de durdurulan süreçler devam ettirilebilsin.
     var kayit: DuraklatmaKaydi?
@@ -69,8 +73,9 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
         if let o = Olcer.vmOrnek() { sikisma = MakineDeposu.guncelle(o.ornek, ayar: ayar, ek: ["odaMB": o.odaMB]) }
         if sikisma.sikisiyor { sikismaGordu = an }
         let basinc = Olcer.basinc()
-        let durum: (devam: Bool, bekle: Double) = kuyruk.kilitli {
-            guard var b = kuyruk.bul(id), b.durum == .kosuyor, b.sahipPid == sahip else { return (false, 0) }
+        let kacakSiniri = Kacak.sinirMB(ayar: ayar, ramMB: ramMB)
+        let durum: (devam: Bool, bekle: Double, kacak: KacakEylemi?) = kuyruk.kilitli {
+            guard var b = kuyruk.bul(id), b.durum == .kosuyor, b.sahipPid == sahip else { return (false, 0, nil) }
             b.canliMB = mb
             b.tepeMB = max(b.tepeMB ?? 0, tepe)
             b.olcumZamani = an
@@ -81,6 +86,21 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
             kuyruk.yaz(b)
             // Gözcüsü ölmüş başka duraklatılmış iş varsa devam ettirilir.
             kuyruk.yetimleriDevamEttir(simdi: an)
+            // Kaçak iş: ağaç Mac'in fiziksel kapasitesini aştı. Karar ve kayıt kilit altında, sinyaller kilit dışında
+            // (SIGKILL'e kadar birkaç sn beklenir; öbür headroom süreçleri o sırada beklemesin).
+            if let e = Kacak.karar(canliMB: mb, sinirMB: kacakSiniri, kayit: b.kacak, simdi: an), let s = kacakSiniri {
+                if e == .cocuklar {
+                    b.kacak = KacakKaydi(zaman: an, canliMB: mb, sinirMB: s)
+                    kuyruk.gunlukYaz(olay: "kacak", bilet: b, simdi: an,
+                                     ek: ["canliMB": mb, "sinirMB": s, "tahminMB": b.tahminMB ?? 0])
+                } else {
+                    b.kacak?.kabukDahil = true
+                    kuyruk.gunlukYaz(olay: "kacak", bilet: b, simdi: an, ek: ["canliMB": mb, "sinirMB": s, "kabukDahil": true])
+                }
+                b.duraklatIstek = nil
+                kuyruk.yaz(b)
+                return (true, 1, e)
+            }
             if var d = b.duraklatma {
                 // Durdururken kaçan (yeni doğmuş) çocuk varsa o da durdurulur; bilinenlere yeniden sinyal gitmez.
                 let yeni = Duraklatici.yenileriDurdur(sahip: sahip, baslangic: baslangic, bilinen: d.surecler)
@@ -103,12 +123,21 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
                 kuyruk.yaz(b)
             }
             kayit = b.duraklatma
-            return (true, b.duraklatildi || sikisma.sikisiyor ? 1 : 2)
+            return (true, b.duraklatildi || sikisma.sikisiyor ? 1 : 2, nil)
         }
         guard durum.devam else {
             // Bilet silindi ya da başka sahibe geçti: duraklattığımız iş sahipsiz kalmasın.
             if let k = kayit { Duraklatici.surdur(sahip: sahip, baslangic: baslangic, kayitli: k.surecler) }
             return 0
+        }
+        if let e = durum.kacak {
+            let n = Kacak.sonlandir(sahip: sahip, baslangic: baslangic, kabukDahil: e == .kabukDahil)
+            kuyruk.kilitli {
+                guard var b = kuyruk.bul(id), b.durum == .kosuyor, b.sahipPid == sahip, var k = b.kacak else { return }
+                k.surecSayisi = (k.surecSayisi ?? 0) + n
+                b.kacak = k
+                kuyruk.yaz(b)
+            }
         }
         if dinliyor {
             switch bekle(kq, saniye: durum.bekle, &cikti) {

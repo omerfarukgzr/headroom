@@ -12,7 +12,7 @@ enum Isaret: Equatable {
         if g.reddedildi { return .reddedildi }
         switch Gecmis.tur(g) {
         case .none: return .kosuyor
-        case .bellek, .supheli: return .bellek
+        case .bellek, .supheli, .kacak: return .bellek
         case .hata, .sinyal: return .hata
         case .basarili, .bilinmiyor: return .bitti
         }

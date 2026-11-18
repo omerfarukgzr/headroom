@@ -20,7 +20,10 @@ public struct Tahmin: Equatable, Sendable {
 
 /// Bir işin ne kadar bellek isteyeceğini tahmin eder. Hepsi saf fonksiyon (yalnız `kok` dosya sistemine bakar).
 public enum Tahminci {
-    public static func tahmin(komut: String, sinif: String, ayar: Ayarlar, gecmis: [BellekKaydi]) -> Tahmin {
+    /// Geçmişten tahminde kaçak kayıtlar ve tepesi Mac'in kapasitesini (`kapasiteMB`; verilmezse bu Mac'inki) aşan
+    /// kayıtlar sayılmaz: fiziksel olarak mümkün olmayan ölçüm işin ihtiyacı değildir (18 Kas 2026: 46 GB'lık sonsuz
+    /// döngü tepesi aynı komutu 55,6 GB tahminle onay beklemeye kilitlemişti).
+    public static func tahmin(komut: String, sinif: String, ayar: Ayarlar, gecmis: [BellekKaydi], kapasiteMB: Int? = nil) -> Tahmin {
         if let mb = bildirim(komut) {
             // Mesaj komutta yazan adı söyler (eski `SIRA_BELLEK=` yazıldıysa o).
             let ad = komut.contains("HEADROOM_BELLEK=") || !komut.contains("SIRA_BELLEK=") ? "HEADROOM_BELLEK" : "SIRA_BELLEK"
@@ -29,14 +32,19 @@ public enum Tahminci {
         if let mb = yigin(komut) {
             return Tahmin(mb: max(64, mb), kaynak: .yigin, aciklama: "komuttaki --max-old-space-size=\(mb)")
         }
-        let son = gecmis.suffix(5)
+        let kapasite = kapasiteMB ?? ayar.kapasiteMB(ramMB: Kacak.fizikselRamMB)
+        let sayilir = { (k: BellekKaydi) in k.kacak != true && kapasite.map { k.tepeMB <= $0 } != false }
+        let gecerli = gecmis.filter(sayilir)
+        let atilan = gecmis.suffix(5).filter { !sayilir($0) }.count
+        let not = atilan > 0 ? " (Mac'e sığmayan \(atilan) ölçüm sayılmadı)" : ""
+        let son = gecerli.suffix(5)
         if let tepe = son.map(\.tepeMB).max(), tepe > 0 {
             let mb = max(64, Int((Double(tepe) * ayar.gecmisCarpani).rounded()))
             let carpan = String(format: "%.2g", ayar.gecmisCarpani).replacingOccurrences(of: ".", with: ",")
             return Tahmin(mb: mb, kaynak: .gecmis,
-                          aciklama: "aynı komutun son \(son.count) koşusunun tepesi \(Bicim.mb(tepe)) × \(carpan)")
+                          aciklama: "aynı komutun son \(son.count) koşusunun tepesi \(Bicim.mb(tepe)) × \(carpan)" + not)
         }
-        return Tahmin(mb: ayar.sinifTahmini(sinif), kaynak: .sinif, aciklama: "\(Sinif.ad(sinif)) için varsayılan")
+        return Tahmin(mb: ayar.sinifTahmini(sinif), kaynak: .sinif, aciklama: "\(Sinif.ad(sinif)) için varsayılan" + not)
     }
 
     /// `HEADROOM_BELLEK=6000`, `HEADROOM_BELLEK=6G`, `HEADROOM_BELLEK=512M` → MB. Eski ad `SIRA_BELLEK=` de tanınır.
@@ -127,7 +135,11 @@ public struct BellekKaydi: Codable, Equatable, Sendable {
     /// Bellek yüzünden sonlandı mı (`BitisTuru.bellek`); soğuma buna bakar. Eski kayıtlarda yok.
     public var bellek: Bool?
     public var fis: String?
-    public init(tepeMB: Int, sure: Int, zaman: Double, cikis: Int32? = nil, bellek: Bool? = nil, fis: String? = nil) {
+    /// Kaçak diye durduruldu (`BitisTuru.kacak`): tepesi tahmine, bitişi soğumaya girmez.
+    public var kacak: Bool?
+    public init(tepeMB: Int, sure: Int, zaman: Double, cikis: Int32? = nil, bellek: Bool? = nil, fis: String? = nil,
+                kacak: Bool? = nil) {
+        self.kacak = kacak
         self.tepeMB = tepeMB
         self.sure = sure
         self.zaman = zaman

@@ -17,6 +17,9 @@ public enum BitisTuru: String, Codable, Sendable {
     /// boru hattının son komutuna ait olabilir (`vue-tsc … | grep`): asıl araç öldürülmüş olabilir. Başarı sayılmaz;
     /// imza geçmişine bellek kaynaklı yazılır (soğumaya girer).
     case supheli
+    /// 18 Kas 2026: işin ağaç ayak izi Mac'in fiziksel kapasitesini (`Ayarlar.kapasiteMB`) aştı, gözcü işi durdurdu.
+    /// Çıkış kodundan bağımsızdır. Tepesi tahmine girmez, soğumaya girmez (`Kacak`).
+    case kacak
 }
 
 /// Bitiş kararının girdisi. Saf veri: testler elle kurar.
@@ -29,14 +32,18 @@ public struct BitisOlgusu: Equatable, Sendable {
     public var butceMB: Int?
     /// Bitişte ya da son `Bitis.sikismaPayi` sn içinde bellek sıkışması (ya da kritik basınç) vardı.
     public var sikisma: Bool
+    /// Gözcü işi kaçak diye durdurduysa kaydı.
+    public var kacak: KacakKaydi?
 
-    public init(cikis: Int32?, sinyal: Int32? = nil, tepeMB: Int?, tahminMB: Int, butceMB: Int?, sikisma: Bool) {
+    public init(cikis: Int32?, sinyal: Int32? = nil, tepeMB: Int?, tahminMB: Int, butceMB: Int?, sikisma: Bool,
+                kacak: KacakKaydi? = nil) {
         self.cikis = cikis
         self.sinyal = sinyal
         self.tepeMB = tepeMB
         self.tahminMB = tahminMB
         self.butceMB = butceMB
         self.sikisma = sikisma
+        self.kacak = kacak
     }
 }
 
@@ -69,7 +76,13 @@ public enum Bitis {
     /// - Sinyalle biten iş bellek kaynaklıdır: o sırada sıkışma vardıysa, ya da tepe ayak izi başlarkenki bütçeyi
     ///   aştıysa, ya da (SIGKILL/SIGTERM/SIGABRT'de) tepe ayak izi tahmini aştıysa. SIGINT ve SIGHUP insandan gelir;
     ///   onlarda yalnız sıkışma ve bütçe aşımı sayılır.
+    /// - Gözcü işi kaçak diye durdurduysa çıkış kodu ne olursa olsun `kacak`.
     public static func siniflandir(_ o: BitisOlgusu) -> BitisKarari {
+        if let k = o.kacak {
+            return BitisKarari(tur: .kacak, sinyal: sinyal(cikis: o.cikis, sinyal: o.sinyal),
+                               gerekce: "işin ağaç ayak izi \(Bicim.mb(k.canliMB)) bu Mac'in fiziksel sınırını "
+                                   + "(\(Bicim.mb(k.sinirMB))) aştı, headroom işi durdurdu", sigmaz: true)
+        }
         guard o.cikis != nil || o.sinyal != nil else { return BitisKarari(tur: .bilinmiyor) }
         let sig = sinyal(cikis: o.cikis, sinyal: o.sinyal)
         guard let sig, sonlandiran.contains(sig) else {
@@ -124,7 +137,8 @@ extension Bitis {
     public static func soguma(_ kayitlar: [BellekKaydi], ayar: Ayarlar, simdi: Double) -> Soguma? {
         let n = max(1, ayar.sogumaSayisi)
         guard ayar.sogumaSuresi > 0 else { return nil }
-        let son = Array(kayitlar.filter { $0.bellek != nil }.sorted { $0.zaman < $1.zaman }.suffix(n))
+        // Kaçak kaydı (`bellek` nil) sayılmaz: iş makineyi değil kendi kendini aştı.
+        let son = Array(kayitlar.filter { $0.bellek != nil && $0.kacak != true }.sorted { $0.zaman < $1.zaman }.suffix(n))
         guard son.count == n, son.allSatisfy({ $0.bellek == true }),
               let ilk = son.first, let sonuncu = son.last,
               sonuncu.zaman - ilk.zaman <= Double(ayar.sogumaPenceresi) else { return nil }
@@ -147,9 +161,22 @@ public struct BellekMesajiGirdisi: Sendable {
     /// Aynı komutun sonraki denemesine ayrılacak bellek.
     public var sonrakiTahminMB: Int
     public var soguma: Soguma?
+    /// Bu koşunun başlarkenki tahmini: tepe bunun çok üstündeyse "hata kodda değil" denmez (`Bitis.kendisiSisti`).
+    public var tahminMB: Int?
+    /// İşin başlama anı (kaçak mesajında "ne kadar sürede şişti").
+    public var baslama: Double?
+    /// Tahminin kaynağı (`TahminKaynak`); `sinif` ise tahmin ölçüm değildir.
+    public var tahminKaynak: String?
+    /// Bu Mac'in RAM'i (MB): tek başına RAM'i aşan iş kendisi şişmiştir.
+    public var ramMB: Int?
 
     public init(fis: String, sure: Double, karar: BitisKarari, cikis: Int32?, tepeMB: Int?, butceMB: Int, bosMB: Int,
-                odaMB: Int, sonrakiTahminMB: Int, soguma: Soguma?) {
+                odaMB: Int, sonrakiTahminMB: Int, soguma: Soguma?, tahminMB: Int? = nil, baslama: Double? = nil,
+                tahminKaynak: String? = nil, ramMB: Int? = nil) {
+        self.tahminKaynak = tahminKaynak
+        self.ramMB = ramMB
+        self.tahminMB = tahminMB
+        self.baslama = baslama
         self.fis = fis
         self.sure = sure
         self.karar = karar
@@ -169,9 +196,13 @@ extension Bitis {
         var nasil: [String] = []
         if let s = g.karar.sinyal { nasil.append(sinyalAdi(s)) }
         if let c = g.cikis { nasil.append("çıkış kodu \(c)") }
+        // "Hata kodda değil" yalnız işin tepesi makulken söylenir; tahmini çok aşan iş kendisi şişmiştir (18 Kas 2026:
+        // 2 GB tahminli test 46 GB'a çıktı, ajan "hata kodda değil"e güvenip bekledi).
+        let sisti = kendisiSisti(g)
         var satirlar = [
             "headroom: \(g.fis) bellek yüzünden sonlandı (\(nasil.joined(separator: ", ")), \(Bicim.sure(g.sure)) sonra). "
-                + "Hata kodda değil: \(g.karar.gerekce ?? "makinede bellek yetmedi").",
+                + (sisti ? "Olan: \(g.karar.gerekce ?? "makinede bellek yetmedi"). " + sismeCumlesi(tahminMB: g.tahminMB, tepeMB: g.tepeMB)
+                         : "Hata kodda değil: \(g.karar.gerekce ?? "makinede bellek yetmedi")."),
             "Tepe ayak izi \(g.tepeMB.map(Bicim.mb) ?? "ölçülemedi"); kuyruk işlerinin bütçesi \(Bicim.mb(g.butceMB)), "
                 + "şu an \(Bicim.mb(g.bosMB)) yer var (çalışma odası \(Bicim.mb(g.odaMB))).",
             g.karar.sigmaz

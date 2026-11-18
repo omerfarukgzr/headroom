@@ -100,6 +100,8 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     /// Bu koşudaki duraklatma sayısı ve toplam süresi (sn).
     public var duraklatmaSayisi: Int?
     public var duraklatmaToplam: Double?
+    /// Gözcü işi kaçak diye durdurdu (ağaç ayak izi Mac'in kapasitesini aştı); bitiş `kacak` olur.
+    public var kacak: KacakKaydi?
 
     public var fis: String { Sinif.harf(sinif) + (no.map(String.init) ?? "?") }
 

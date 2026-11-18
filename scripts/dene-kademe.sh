@@ -16,7 +16,7 @@ k=$(sarili 'go test ./bir30' o30a true); zsh -c "${k//go test .\/bir30/sleep 6.5
 p1=$!
 bekle_kosul 15 dur_degil 6.51 || sleep 1.5
 bekle "$(kademe)" zorlaniyor "durum --json kademe zorlanıyor"
-bekle "$("$HR" durum --json | jq -r '"\(.surum) \(.sikisma.sikisiyor)"')" "4 false" "şema 4, sikisiyor (ağır) false"
+bekle "$("$HR" durum --json | jq -r '"\(.surum) \(.sikisma.sikisiyor)"')" "5 false" "şema 5, sikisiyor (ağır) false"
 dur_degil 6.51 && tamam "küçük iş zorlanırken başladı" || hata "küçük iş başlamadı"
 "$HR" durum | grep -q "Kuyruk: yeni iş alıyor ama tek tek" && tamam "headroom durum tek tek diyor" || hata "durum metni yok"
 k=$(sarili 'go test ./iki30' o30b true); zsh -c "${k//go test .\/iki30/echo IKI}" > "$HEADROOM_DIZIN/c30b" 2>&1 &

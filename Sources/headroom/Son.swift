@@ -23,7 +23,7 @@ func son(id: String, kod: Int32) -> Int32 {
         b.oturumIsle(baslik)
         return (b, kuyruk.bitir(b, simdi: an))
     }
-    if let s = sonuc, s.karar.tur == .bellek || s.karar.tur == .supheli { bellekMesajiYaz(s.bilet, s.karar, simdi: an) }
+    if let s = sonuc, Bitis.mesajVerir(s.karar.tur) { bellekMesajiYaz(s.bilet, s.karar, simdi: an) }
     return kod
 }
 
@@ -43,8 +43,13 @@ func bellekMesajiYaz(_ b: Bilet, _ k: BitisKarari, simdi an: Double) {
     let sonraki = Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: gecmis).mb
     let g = BellekMesajiGirdisi(fis: b.fis, sure: an - (b.baslama ?? an), karar: k, cikis: b.cikis, tepeMB: b.tepeMB,
                                 butceMB: bd.butceMB, bosMB: bd.bosMB, odaMB: bd.odaMB, sonrakiTahminMB: sonraki,
-                                soguma: Bitis.soguma(gecmis, ayar: ayar, simdi: an))
-    hata(k.tur == .supheli ? Bitis.supheliMesaji(g, komut: b.komut, ayar: ayar, simdi: an) : Bitis.bellekMesaji(g, ayar: ayar, simdi: an))
+                                soguma: Bitis.soguma(gecmis, ayar: ayar, simdi: an), tahminMB: b.tahminMB,
+                                baslama: b.baslama, tahminKaynak: b.tahminKaynak, ramMB: Kacak.fizikselRamMB)
+    switch k.tur {
+    case .kacak where b.kacak != nil: hata(Bitis.kacakMesaji(g, kacak: b.kacak!, ramMB: Kacak.fizikselRamMB))
+    case .supheli: hata(Bitis.supheliMesaji(g, komut: b.komut, ayar: ayar, simdi: an))
+    default: hata(Bitis.bellekMesaji(g, ayar: ayar, simdi: an))
+    }
 }
 
 // MARK: kos
@@ -92,6 +97,6 @@ func kos(_ argumanlar: [String]) -> Int32 {
         b.sinyal = sinyalle ? surec.terminationStatus : nil
         return (b, kuyruk.bitir(b, simdi: an))
     }
-    if let s = sonuc, s.karar.tur == .bellek || s.karar.tur == .supheli { bellekMesajiYaz(s.bilet, s.karar, simdi: an) }
+    if let s = sonuc, Bitis.mesajVerir(s.karar.tur) { bellekMesajiYaz(s.bilet, s.karar, simdi: an) }
     return cikis
 }

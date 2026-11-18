@@ -53,7 +53,7 @@ struct GecmisEkrani: View {
         let duraklatilan = isler.filter { ($0.kayit.duraklatmaSayisi ?? 0) > 0 }.count
         let bekleme = isler.map(\.kayit.bekleme)
         let ortalama = bekleme.isEmpty ? 0 : bekleme.reduce(0, +) / Double(bekleme.count)
-        let bellek = isler.filter { [.bellek, .supheli].contains(Gecmis.tur($0.kayit)) }.count
+        let bellek = isler.filter { [.bellek, .supheli, .kacak].contains(Gecmis.tur($0.kayit)) }.count
         let yaz: (Double) -> String = { isler.isEmpty ? "–" : Metin.sure($0) }
         return HStack(alignment: .top, spacing: 36) {
             Istatistik(etiket: "Koşan iş", deger: "\(isler.count)")

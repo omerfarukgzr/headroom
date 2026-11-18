@@ -239,6 +239,7 @@ bekle "$(SIRA_SAHTE_ODA=4321 "$HR" durum --json | jq -r .bellek.odaMB)" 8000 "HE
 . scripts/dene-faz2.sh
 . scripts/dene-faz3.sh
 . scripts/dene-kademe.sh
+. scripts/dene-kacak.sh
 
 sleep 2.5  # gözcüler çıksın
 rm -rf "$HEADROOM_DIZIN"

@@ -60,7 +60,16 @@ func kanca() -> Int32 {
     // Kuyruk: komutun çıkış kodu `$?` ile aynen geri verilir (izin kuralı `headroom al:*` bunu da kapsar). Komut kabuğu
     // `exit` ile bitirirse kuyruk koşmaz; o zaman kodu gözcü kqueue ile öğrenir.
     let kuyrukEki = ayar.cikisYakala ? "; \(yol) al \(bilet.id) --son $?" : ""
-    arac["command"] = "\(yol) al \(bilet.id) --bekle \(bekle) && {\n\(komut)\n}\(kuyrukEki)"
+    // Faz 2: Go işi slot alınca Headroom'un yazdığı pay dosyasını okur (`source`; stdout'tan eval yok). Dosya yoksa
+    // (pay verilmedi, Mac boş) satır hiçbir şey yapmaz ve `$?` 0 kalır.
+    var payOku = ""
+    if ayar.cekirdekPayi, GoPayi.goKomutuMu(komut) {
+        let p = PayDosyasi.yol(bilet.id).path
+        let py = p.range(of: #"^[A-Za-z0-9_./-]+$"#, options: .regularExpression) != nil
+            ? p : "'" + p.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        payOku = "[ ! -r \(py) ] || . \(py)\n"
+    }
+    arac["command"] = "\(yol) al \(bilet.id) --bekle \(bekle) && {\n\(payOku)\(komut)\n}\(kuyrukEki)"
 
     let cikti: [String: Any] = ["hookSpecificOutput": ["hookEventName": "PreToolUse", "updatedInput": arac]]
     guard let veri = try? JSONSerialization.data(withJSONObject: cikti) else {

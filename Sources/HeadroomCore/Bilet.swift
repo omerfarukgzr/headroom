@@ -120,6 +120,13 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     /// İş boyunca görülen en büyük kuyruk dışı yük.
     public var disYuk: DisYuk?
 
+    // Ölçerek karar planı, Faz 2: çekirdek payı.
+    /// Başlarken verilen pay (çekirdek; yalnız `payDurum == verildi`), pay kararının türü (`PayDurumu`) ve o anki boş
+    /// çekirdek. Pay verilemeyen araçta (Go dışı) hepsi nil.
+    public var pay: Int?
+    public var payDurum: String?
+    public var payBos: Double?
+
     public var fis: String { Sinif.harf(sinif) + (no.map(String.init) ?? "?") }
 
     public var duraklatildi: Bool { duraklatma != nil }

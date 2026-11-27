@@ -152,9 +152,12 @@ public struct BellekKaydi: Codable, Equatable, Sendable {
     public var tepeCekirdek: Double?
     public var dockerCekirdek: Double?
     public var birlikte: Int?
+    /// Faz 2: koşu bu çekirdek payıyla yapıldı; tepe çekirdeği paya girmez, tek başına süreye sayılmaz.
+    public var pay: Int?
     public init(tepeMB: Int, sure: Int, zaman: Double, cikis: Int32? = nil, bellek: Bool? = nil, fis: String? = nil,
                 kacak: Bool? = nil, cekirdek: Double? = nil, tepeCekirdek: Double? = nil, dockerCekirdek: Double? = nil,
-                birlikte: Int? = nil) {
+                birlikte: Int? = nil, pay: Int? = nil) {
+        self.pay = pay
         self.cekirdek = cekirdek
         self.tepeCekirdek = tepeCekirdek
         self.dockerCekirdek = dockerCekirdek
@@ -205,9 +208,9 @@ public enum BellekGecmisi {
         return Tahminci.adAnahtari(anahtar: anahtar, isAdi: isAdi).flatMap { h[$0] }.flatMap(tekBasinaOrtanca)
     }
 
-    /// Saf: tek başına, başarıyla (ya da bilinmeyen çıkışla) bitmiş, kaçak olmayan kayıtların ortanca süresi.
+    /// Saf: tek başına, paysız, başarıyla (ya da bilinmeyen çıkışla) bitmiş, kaçak olmayan kayıtların ortanca süresi.
     public static func tekBasinaOrtanca(_ k: [BellekKaydi]) -> Int? {
-        let s = k.filter { $0.birlikte == 0 && $0.kacak != true && ($0.cikis ?? 0) == 0 }.map(\.sure).sorted()
+        let s = k.filter { $0.birlikte == 0 && $0.pay == nil && $0.kacak != true && ($0.cikis ?? 0) == 0 }.map(\.sure).sorted()
         guard !s.isEmpty else { return nil }
         return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
     }

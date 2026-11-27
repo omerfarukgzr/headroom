@@ -192,6 +192,7 @@ struct IsAyrintisi: View {
             if let m = islemciMetni(b.cekirdek, tepe: b.tepeCekirdek, docker: b.dockerCekirdek, ortalama: false) {
                 satir("İşlemci", m)
             }
+            if let p = b.payMetni { satir("Pay", Metin.buyukBasla(p)) }
             satir("Ayrılan", Metin.bellek(mb: b.rezervMB(d.ayarlar)))
             satir("Neye göre", d.tahminGerekce(b))
             oturum(b)

@@ -57,7 +57,10 @@ public final class Kuyruk {
         if let veri = try? JSONEncoder().encode(b) { try? veri.write(to: dosya(b.id), options: .atomic) }
     }
 
-    public func sil(_ id: String) { try? FileManager.default.removeItem(at: dosya(id)) }
+    public func sil(_ id: String) {
+        try? FileManager.default.removeItem(at: dosya(id))
+        PayDosyasi.sil(id)
+    }
 
     public static func yeniKimlik() -> String {
         let ms = UInt64(Date().timeIntervalSince1970 * 1000)
@@ -98,7 +101,9 @@ public final class Kuyruk {
     /// Kilit altında çağrılır.
     public func temizle(simdi: Double, ayarlar: Ayarlar) {
         yetimleriDevamEttir(simdi: simdi)
-        for b in hepsi() {
+        let biletler = hepsi()
+        PayDosyasi.yetimleriSil(biletler: Set(biletler.map(\.id)), simdi: simdi)
+        for b in biletler {
             switch b.durum {
             case .kosuyor:
                 if let pid = b.sahipPid, Surecler.ayniSurec(pid, baslangic: b.sahipBaslangic) { continue }
@@ -163,6 +168,7 @@ public final class Kuyruk {
         if let s = karar.sinyal { ek["sinyal"] = Int(s) }
         if let g = karar.gerekce { ek["bellekNeden"] = g }
         if let v = b.butceMB { ek["butceMB"] = v }
+        if let p = b.pay { ek["pay"] = p }
         if let k = b.kacak {
             ek["kacakMB"] = k.canliMB
             ek["kacakSiniriMB"] = k.sinirMB
@@ -192,7 +198,7 @@ public final class Kuyruk {
                                                                     cikis: b.cikis, bellek: bellek, fis: b.fis,
                                                                     kacak: karar.tur == .kacak ? true : nil,
                                                                     cekirdek: olcu.ortalama, tepeCekirdek: b.tepeCekirdek,
-                                                                    dockerCekirdek: olcu.docker, birlikte: b.birlikte))
+                                                                    dockerCekirdek: olcu.docker, birlikte: b.birlikte, pay: b.pay))
         }
         sil(b.id)
         return karar

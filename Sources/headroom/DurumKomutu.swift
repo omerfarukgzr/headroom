@@ -16,7 +16,7 @@ import HeadroomCore
 /// satırlarında `kok` (sürecin klasöründen, `Projeler.projeKoku`); kök bulunamazsa alan yazılmaz.
 /// (5'e eklenen alanlar) üstte `kilit` {pid, komut, sure, aciklama}: kuyruk kilidi 2 sn'den uzun tutuluyorsa;
 /// üstte `disYuk` {ad, cekirdek}; biletlerde `cekirdek`, `tepeCekirdek`, `islemciSn`, `beklemeOrani`, `dockerCekirdek`,
-/// `birlikte`, `disYuk` (gözcü ölçtüyse).
+/// `birlikte`, `disYuk` (gözcü ölçtüyse); biletlerde `pay`, `payDurum` (`PayDurumu`), `payBos` (Faz 2, pay kararı verildiyse).
 let DURUM_SEMA_SURUMU = 5
 
 /// `headroom durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
@@ -66,6 +66,9 @@ func durum(json: Bool) -> Int32 {
             if let v = b.dockerCekirdek { d["dockerCekirdek"] = v }
             if let v = b.birlikte { d["birlikte"] = v }
             if let v = b.disYuk { d["disYuk"] = ["ad": v.ad, "cekirdek": v.cekirdek] }
+            if let v = b.pay { d["pay"] = v }
+            if let v = b.payDurum { d["payDurum"] = v }
+            if let v = b.payBos { d["payBos"] = v }
             if let v = b.gozcuPid { d["gozcuPid"] = Int(v) }
             if let v = b.bekleNeden, b.durum != .kosuyor { d["neden"] = v }
             if let v = b.bekleTuru, b.durum != .kosuyor { d["nedenTuru"] = v }
@@ -173,6 +176,7 @@ func durum(json: Bool) -> Int32 {
         if let c = b.canliMB { olcu += ", şu an \(Bicim.mb(c))" }
         if let t = b.tepeMB { olcu += ", tepe \(Bicim.mb(t))" }
         if let c = cekirdekSatiri(b, tekBasina: g.kosanlar.count == 1) { olcu += "\n      \(c)" }
+        if let p = b.payMetni { olcu += "\n      \(p)" }
         if let k = b.duraklatma {
             olcu += "\n      duraklatıldı (\(k.neden == .elle ? "elle" : "bellek sıkıştı")), \(Bicim.suredir(an - k.baslangic)); `headroom devam \(b.fis)` sürdürür"
         }

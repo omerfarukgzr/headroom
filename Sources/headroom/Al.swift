@@ -21,7 +21,7 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         kuyruk.yaz(b)
     }
     // Tahmin (geçmiş dosyası, git kökü) ve oturum adı (süreç ataları) kilit dışında bir kez hesaplanır.
-    var hazirlik: (tahmin: Tahmin, anahtar: String, isAdi: String?, proje: String)?
+    var hazirlik: (tahmin: Tahmin, anahtar: String, isAdi: String?, proje: String, gecmisTepe: Double?)?
     var oturumKaydi = OturumKaydi()
     if let b = kuyruk.bul(id) {
         let ayar = Ayarlar.oku()
@@ -29,10 +29,11 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         let klasor = Siniflandirici.isKlasoru(komut: b.komut, cwd: b.cwd)
         var onbellek: [String: String?] = [:]
         let isAdi = Siniflandirici.isAdi(komut: b.komut, ekKomutlar: ayar.ekKomutlar)
-        hazirlik = (Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar,
-                                    gecmis: BellekGecmisi.tahminIcin(anahtar: anahtar, isAdi: isAdi)),
+        let gecmis = BellekGecmisi.tahminIcin(anahtar: anahtar, isAdi: isAdi)
+        hazirlik = (Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: gecmis),
                     anahtar, isAdi,
-                    Siniflandirici.projeAdi(kok: Projeler.depoKoku(klasor, onbellek: &onbellek), klasor: klasor))
+                    Siniflandirici.projeAdi(kok: Projeler.depoKoku(klasor, onbellek: &onbellek), klasor: klasor),
+                    PayKurali.gecmisTepe(gecmis))
         oturumKaydi = OturumBasligi.bul(pid: sahip, transcript: b.transcript)
     }
     let oturumAdi = Oturumlar.sahibi(sahip)?.ad
@@ -59,7 +60,8 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         if let h = hazirlik, tur % 5 == 0 {
             soguma = Bitis.soguma(BellekGecmisi.oku(anahtar: h.anahtar), ayar: ayar, simdi: an)?.son
         }
-        let olcum = olcer.oku(ayar: ayar).kabulOlcumu
+        let makine = olcer.oku(ayar: ayar)
+        let olcum = makine.kabulOlcumu
         let sonuc: Tur = kuyruk.kilitli {
             kuyruk.temizle(simdi: an, ayarlar: ayar)
             if kuyruk.iptalEdildiMi(id, temizle: true) { return .iptal }
@@ -109,12 +111,21 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 b.baslama = an
                 b.sonGorulme = an
                 b.butceMB = k.bellek.butceMB
+                let payKarari = payVer(&b, ayar: ayar, makine: makine, kosanlar: g.kosanlar.filter { $0.id != b.id },
+                                       gecmisTepe: hazirlik?.gecmisTepe)
                 kuyruk.yaz(b)
                 kuyruk.sonBaslatmaYaz(an)
-                kuyruk.gunlukYaz(olay: "basladi", bilet: b, simdi: an, ek: [
+                var ek: [String: Any] = [
                     "bekleme": an - basla, "kuyruktaSn": an - b.olusturma, "dagilim": dagilim(), "tahminMB": k.istekMB, "tahminKaynak": b.tahminKaynak ?? "sinif",
                     "butceMB": k.bellek.butceMB, "rezervMB": k.bellek.rezervMB, "odaMB": k.bellek.odaMB,
-                ])
+                ]
+                if let p = payKarari {
+                    ek["payDurum"] = p.durum.rawValue
+                    ek["payBos"] = Ondalik((p.bosCekirdek * 10).rounded() / 10)
+                    ek["payIstek"] = p.istek
+                    if let v = p.pay { ek["pay"] = v }
+                }
+                kuyruk.gunlukYaz(olay: "basladi", bilet: b, simdi: an, ek: ek)
                 let buyuk = k.istekMB > k.bellek.butceMB
                     ? "iş \(Bicim.mb(k.istekMB)) istiyor, bütçe \(Bicim.mb(k.bellek.butceMB)); kuyrukta başka iş olmadığı için tek başına başlıyor"
                     : nil
@@ -160,6 +171,7 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 hata("headroom: \(Bicim.sure(bekledi)) sırada beklendi, şimdi başlıyor.")
             }
             if let buyuk { hata("headroom: \(buyuk).") }
+            if let p = kuyruk.bul(id)?.payMetni, p != "kendi payı" { hata("headroom: \(p).") }
             return 0
         case .yok:
             // Bilet kaybolduysa (süresi doldu, dosya silindi) işi engellemeyiz.
@@ -206,6 +218,31 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         tur += 1
         usleep(1_000_000)
     }
+}
+
+/// Faz 2: başlayan işe çekirdek payı. Yalnız Go (`go test/build/vet`) ve ayar açıkken; komut ya da ortam kendi
+/// paralelliğini söylüyorsa dokunulmaz. Pay verilirse bilet başına ortam dosyası yazılır, hook'un sardığı komut onu
+/// `source` eder; dosya yazılamazsa pay verilmemiş sayılır (komut paysız koşar). Kilit altında çağrılır.
+func payVer(_ b: inout Bilet, ayar: Ayarlar, makine: Makine, kosanlar: [Bilet], gecmisTepe: Double?) -> PayKarari? {
+    guard ayar.cekirdekPayi, GoPayi.goKomutuMu(b.komut) else { return nil }
+    let ortam = ProcessInfo.processInfo.environment
+    if GoPayi.kendiPayi(komut: b.komut, ortam: ortam) {
+        b.payDurum = PayDurumu.kendi.rawValue
+        return PayKarari(durum: .kendi, bosCekirdek: 0, istek: 0)
+    }
+    // Dolu çekirdek: makinenin ölçtüğü ile koşan işlerin son ölçülen çekirdeğinin toplamından büyük olanı (koşan iş
+    // tam o anda paketler arasında boşta olabilir).
+    let kosanlarinki = kosanlar.reduce(0.0) { $0 + ($1.cekirdek ?? 0) }
+    let dolu = max(makine.islemci / 100 * Double(makine.cekirdek), kosanlarinki)
+    var k = PayKurali.hesapla(cekirdekSayisi: makine.cekirdek, doluCekirdek: dolu, digerKosan: kosanlar.count,
+                              gecmisTepe: gecmisTepe)
+    if let p = k.pay, !PayDosyasi.yaz(id: b.id, icerik: GoPayi.ortamDosyasi(pay: p)) {
+        k = PayKarari(durum: .sinirsiz, bosCekirdek: k.bosCekirdek, istek: k.istek)
+    }
+    b.payDurum = k.durum.rawValue
+    b.pay = k.pay
+    b.payBos = (k.bosCekirdek * 10).rounded() / 10
+    return k
 }
 
 /// Gözcüyü ayrık bir süreç olarak başlatır: yeni oturum (setsid), girdi/çıktı /dev/null, başka tanıtıcı yok.

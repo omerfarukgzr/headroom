@@ -47,6 +47,8 @@ public enum Yollar {
     public static var olcum: URL { kok.appendingPathComponent("olcum.jsonl") }
     /// İmza başına geçmiş tepe bellek ayak izleri; tahmin buradan gelir.
     public static var bellekGecmisi: URL { kok.appendingPathComponent("bellek-gecmisi.json") }
+    /// Bilet başına çekirdek payı dosyaları (`PayDosyasi`); hook'un sardığı komut `source` eder.
+    public static var paylar: URL { kok.appendingPathComponent("pay") }
     public static var oturumlar: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/sessions")
     }
@@ -158,6 +160,9 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     /// Mac'in fiziksel kapasitesi (MB). 0: RAM × `Ayarlar.kapasiteCarpani` (16 GB'da 24 GB). Kaçak durdurma sınırı ve
     /// tahminde yok sayılan "imkânsız" geçmiş ölçümlerin sınırı aynı sayıdır.
     public var kacakSiniri = 0
+    /// Ölçerek karar planı, Faz 2: başka iş koşarken başlayan Go işine çekirdek payı verilir (`PayKurali`). Kapalıyken
+    /// hook pay dosyasını okutmaz, `headroom al` yazmaz (eski davranış).
+    public var cekirdekPayi = true
     /// Ayar dosyasının biçimi. 1: sürüm alanı yok, tek kademeli kapı. 2: iki kademeli kapı.
     public var surum = Ayarlar.guncelSurum
     public static let guncelSurum = 2
@@ -213,6 +218,7 @@ public struct Ayarlar: Codable, Equatable, Sendable {
         duraklatmaMuaf = try c.decodeIfPresent([String].self, forKey: .duraklatmaMuaf) ?? v.duraklatmaMuaf
         kacakDurdur = try c.decodeIfPresent(Bool.self, forKey: .kacakDurdur) ?? v.kacakDurdur
         kacakSiniri = try c.decodeIfPresent(Int.self, forKey: .kacakSiniri) ?? v.kacakSiniri
+        cekirdekPayi = try c.decodeIfPresent(Bool.self, forKey: .cekirdekPayi) ?? v.cekirdekPayi
         let dosyaSurumu = try c.decodeIfPresent(Int.self, forKey: .surum) ?? 1
         if dosyaSurumu < 2 { surum1den2ye() }
         surum = Ayarlar.guncelSurum

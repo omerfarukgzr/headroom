@@ -146,8 +146,19 @@ public struct BellekKaydi: Codable, Equatable, Sendable {
     public var fis: String?
     /// Kaçak diye durduruldu (`BitisTuru.kacak`): tepesi tahmine, bitişi soğumaya girmez.
     public var kacak: Bool?
+    /// Faz 1 (eski kayıtlarda yok): ortalama ve tepe çekirdek, o sıradaki Docker çekirdeği (ortalama), birlikte koşan
+    /// en çok iş sayısı (0 = tek başına).
+    public var cekirdek: Double?
+    public var tepeCekirdek: Double?
+    public var dockerCekirdek: Double?
+    public var birlikte: Int?
     public init(tepeMB: Int, sure: Int, zaman: Double, cikis: Int32? = nil, bellek: Bool? = nil, fis: String? = nil,
-                kacak: Bool? = nil) {
+                kacak: Bool? = nil, cekirdek: Double? = nil, tepeCekirdek: Double? = nil, dockerCekirdek: Double? = nil,
+                birlikte: Int? = nil) {
+        self.cekirdek = cekirdek
+        self.tepeCekirdek = tepeCekirdek
+        self.dockerCekirdek = dockerCekirdek
+        self.birlikte = birlikte
         self.kacak = kacak
         self.tepeMB = tepeMB
         self.sure = sure
@@ -185,6 +196,20 @@ public enum BellekGecmisi {
         var gorulen = Set<String>()
         return ((h[anahtar] ?? []) + ad).filter { $0.kacak != true && $0.tepeMB > 0 }
             .filter { gorulen.insert("\($0.fis ?? "")|\($0.zaman)").inserted }.map(\.tepeMB)
+    }
+
+    /// Bu iş tek başına koştuğunda (birlikte == 0) ortanca süresi (sn); kayıt yoksa nil. Tam anahtar önce, yoksa iş adı.
+    public static func tekBasinaSure(anahtar: String, isAdi: String?) -> Int? {
+        let h = hepsi()
+        if let s = tekBasinaOrtanca(h[anahtar] ?? []) { return s }
+        return Tahminci.adAnahtari(anahtar: anahtar, isAdi: isAdi).flatMap { h[$0] }.flatMap(tekBasinaOrtanca)
+    }
+
+    /// Saf: tek başına, başarıyla (ya da bilinmeyen çıkışla) bitmiş, kaçak olmayan kayıtların ortanca süresi.
+    public static func tekBasinaOrtanca(_ k: [BellekKaydi]) -> Int? {
+        let s = k.filter { $0.birlikte == 0 && $0.kacak != true && ($0.cikis ?? 0) == 0 }.map(\.sure).sorted()
+        guard !s.isEmpty else { return nil }
+        return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
     }
 
     public static func ekle(anahtar: String, isAdi: String? = nil, kayit: BellekKaydi) {

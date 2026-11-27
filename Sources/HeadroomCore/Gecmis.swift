@@ -30,6 +30,13 @@ public struct GecmisIs: Identifiable, Sendable {
     /// Faz 3: bu koşuda kaç kez ve toplam kaç saniye duraklatıldı.
     public var duraklatmaSayisi: Int?
     public var duraklatmaSn: Double?
+    /// Faz 1: ortalama ve tepe çekirdek, o sıradaki Docker çekirdeği, birlikte koşan en çok iş, bu iş tek başına
+    /// koşarken ortanca süresi (bitişten önceki geçmişten). Eski kayıtlarda yok.
+    public var cekirdek: Double?
+    public var tepeCekirdek: Double?
+    public var dockerCekirdek: Double?
+    public var birlikte: Int?
+    public var tekBasinaSure: Double?
     /// Hook komutu "bu Mac'te koşmayan komutlar" kuralıyla reddetti: kural komutu ve kullanıcının mesajı.
     /// Böyle kayıt koşmamıştır; süre ve bekleme 0'dır, sayımlara girmez.
     public var reddedildi = false
@@ -103,11 +110,25 @@ public enum Gecmis {
                 i.bellekNeden = j["bellekNeden"] as? String
                 i.duraklatmaSayisi = j["duraklatmaSayisi"] as? Int
                 i.duraklatmaSn = (j["duraklatmaSn"] as? Double) ?? (j["duraklatmaSn"] as? Int).map(Double.init)
+                i.cekirdek = j["cekirdek"] as? Double
+                i.tepeCekirdek = j["tepeCekirdek"] as? Double
+                i.dockerCekirdek = j["dockerCekirdek"] as? Double
+                i.birlikte = j["birlikte"] as? Int
+                i.tekBasinaSure = j["tekBasinaSure"] as? Double
                 kimlik(&i)
                 isler[id] = i
             }
         }
         return sira.reversed().prefix(enCok).compactMap { isler[$0] }
+    }
+
+    /// "tek başına 19 sn sürerdi, bu sefer 54 sn (2,8 kat yavaş)". Tek başına süresi bilinmiyorsa onu söyler.
+    public static func yavaslama(sure: Double, tekBasina: Double?) -> String {
+        guard let t = tekBasina, t >= 1 else { return "tek başına süresi henüz bilinmiyor" }
+        var c = "tek başına \(Bicim.sure(t)) sürerdi, bu sefer \(Bicim.sure(sure))"
+        let oran = sure / t
+        if oran >= 1.2 { c += " (\(Bicim.ondalik(oran)) kat yavaş)" }
+        return c
     }
 
     /// Kaydın bitiş türü; eski kayıtlarda çıkış kodundan çıkarılır.

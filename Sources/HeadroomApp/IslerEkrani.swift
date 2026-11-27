@@ -189,6 +189,9 @@ struct IsAyrintisi: View {
             if let o = d.oncekiSure(b) { satir("Geçen sefer", "\(Metin.sure(o)) sürdü") }
             satir("Şu an", b.canliMB.map { Metin.bellek(mb: $0) } ?? "Henüz ölçülmedi")
             if let t = b.tepeMB, t > 0 { satir("En yüksek", Metin.bellek(mb: t)) }
+            if let m = islemciMetni(b.cekirdek, tepe: b.tepeCekirdek, docker: b.dockerCekirdek, ortalama: false) {
+                satir("İşlemci", m)
+            }
             satir("Ayrılan", Metin.bellek(mb: b.rezervMB(d.ayarlar)))
             satir("Neye göre", d.tahminGerekce(b))
             oturum(b)
@@ -205,8 +208,20 @@ struct IsAyrintisi: View {
             satir("Başladı", Metin.saat(g.kayit.baslama))
             if g.kayit.bekleme >= 1 { satir("Bekledi", Metin.sure(g.kayit.bekleme)) }
             if let t = g.kayit.tepeMB, t > 0 { satir("En yüksek", Metin.bellek(mb: t)) }
+            if let m = islemciMetni(g.kayit.cekirdek, tepe: g.kayit.tepeCekirdek, docker: g.kayit.dockerCekirdek, ortalama: true) {
+                satir("İşlemci", m)
+                if let s = g.kayit.sure { satir("Hız", Metin.buyukBasla(Gecmis.yavaslama(sure: s, tekBasina: g.kayit.tekBasinaSure))) }
+            }
             satir("Oturum") { oturumMetni(g.oturum, kimlik: g.kayit.oturumKimlik, ajan: g.kayit.ajan, kayit: nil) }
         }
+    }
+
+    /// "3,2 çekirdek (tepe 7,8) + Docker 1,2"; biten işte "ortalama 2,1 çekirdek (tepe 7,8)". Ölçülmediyse nil.
+    private func islemciMetni(_ c: Double?, tepe: Double?, docker: Double?, ortalama: Bool) -> String? {
+        guard let c else { return nil }
+        var m = (ortalama ? "ortalama " : "") + Bicim.cekirdek(c) + (tepe.map { " (tepe \(Bicim.ondalik($0)))" } ?? "")
+        if let k = docker, k >= 0.1 { m += " + Docker \(Bicim.ondalik(k))" }
+        return m
     }
 
     private func durumAdi(_ b: Bilet) -> String {

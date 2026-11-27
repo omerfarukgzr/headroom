@@ -14,13 +14,20 @@ import HeadroomCore
 /// değerler `zorlaniyor`, `zorlanmaBuyuk`; `sikisma.hizlar.swapout` ağır kademede kullanılır.
 /// 5: her biletta `kok` (çalışma kökü; `projeler --json` içindeki `kok` ile aynı fonksiyondan, `Projeler.isKoku`), `kuyrukDisi[]`
 /// satırlarında `kok` (sürecin klasöründen, `Projeler.projeKoku`); kök bulunamazsa alan yazılmaz.
-/// (5'e eklenen alanlar) üstte `kilit` {pid, komut, sure, aciklama}: kuyruk kilidi 2 sn'den uzun tutuluyorsa.
+/// (5'e eklenen alanlar) üstte `kilit` {pid, komut, sure, aciklama}: kuyruk kilidi 2 sn'den uzun tutuluyorsa;
+/// üstte `disYuk` {ad, cekirdek}; biletlerde `cekirdek`, `tepeCekirdek`, `islemciSn`, `beklemeOrani`, `dockerCekirdek`,
+/// `birlikte`, `disYuk` (gözcü ölçtüyse).
 let DURUM_SEMA_SURUMU = 5
 
 /// `headroom durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
 func durum(json: Bool) -> Int32 {
     let ayar = Ayarlar.oku()
+    // Süreçler işlemci ölçümünün (0,25 sn) iki yanında örneklenir: kuyruk dışı en büyük yük bu farktan çıkar.
+    let ilkSurecler = Surecler.hepsi()
+    let ilkZaman = simdi()
     let makine = Olcer().oku(ayar: ayar)
+    let sonSurecler = Surecler.hepsi()
+    let sonZaman = simdi()
     let olcum = makine.kabulOlcumu
     let kapi = makine.kapi(ayar)
     let kuyruk = Kuyruk()
@@ -36,7 +43,9 @@ func durum(json: Bool) -> Int32 {
     }
     // Kuyruk dışı işlerde 100 MB altı gösterilmez (testler `HEADROOM_DIS_ENAZ_MB` ile düşürür).
     let enAz = Ortam.deger("DIS_ENAZ_MB").flatMap(UInt64.init) ?? 100
-    let disIsler = KuyrukDisi.bul(kosanlar: g.kosanlar, enAzBayt: enAz * 1_048_576)
+    let disIsler = KuyrukDisi.bul(kosanlar: g.kosanlar, enAzBayt: enAz * 1_048_576, surecler: sonSurecler)
+    let disYuk = KuyrukDisi.enBuyukYuk(onceki: ilkSurecler, simdiki: sonSurecler, gecen: sonZaman - ilkZaman,
+                                       kosanlar: g.kosanlar, oturumlar: Oturumlar.oku())
     let s = makine.sikisma
 
     if json {
@@ -50,6 +59,13 @@ func durum(json: Bool) -> Int32 {
             if let v = b.tahminAciklama { d["tahminAciklama"] = v }
             if let v = b.canliMB { d["canliMB"] = v }
             if let v = b.tepeMB { d["tepeMB"] = v }
+            if let v = b.cekirdek { d["cekirdek"] = v }
+            if let v = b.tepeCekirdek { d["tepeCekirdek"] = v }
+            if let v = b.islemciSn { d["islemciSn"] = v }
+            if let v = b.beklemeOrani { d["beklemeOrani"] = v }
+            if let v = b.dockerCekirdek { d["dockerCekirdek"] = v }
+            if let v = b.birlikte { d["birlikte"] = v }
+            if let v = b.disYuk { d["disYuk"] = ["ad": v.ad, "cekirdek": v.cekirdek] }
             if let v = b.gozcuPid { d["gozcuPid"] = Int(v) }
             if let v = b.bekleNeden, b.durum != .kosuyor { d["neden"] = v }
             if let v = b.bekleTuru, b.durum != .kosuyor { d["nedenTuru"] = v }
@@ -114,6 +130,7 @@ func durum(json: Bool) -> Int32 {
                 return s
             },
         ]
+        if let d = disYuk { cikti["disYuk"] = ["ad": d.ad, "cekirdek": (d.cekirdek * 10).rounded() / 10] }
         // Kuyruk kilidi uzun tutuluyorsa kimde olduğu (alan yalnız o zaman yazılır).
         if let k = Kuyruk.kilitSahibi(), an - k.zaman >= KilitSahibi.uyariSuresi {
             cikti["kilit"] = ["pid": Int(k.pid), "komut": k.komut, "sure": Int(an - k.zaman), "aciklama": kilitUyarisi ?? ""]
@@ -128,6 +145,7 @@ func durum(json: Bool) -> Int32 {
     print("Makine: işlemci %\(Int(makine.islemci.rounded())) (kullanıcı %\(Int(makine.islemciKullanici.rounded())), "
         + "sistem %\(Int(makine.islemciSistem.rounded())); sınır kullanıcı payında %\(ayar.islemciEsigi)), "
         + "bellek %\(makine.bellekDolu) dolu, swap \(Bicim.bellek(makine.swapKullanilan)), basınç \(makine.basinc)")
+    if let d = disYuk { print("Kuyruk dışı en büyük yük: \(d.ad) \(Bicim.cekirdek(d.cekirdek))") }
     print("Bellek: çalışma odası \(Bicim.mb(bd.odaMB)), tavan \(Bicim.mb(bd.tavanMB)), bütçe \(Bicim.mb(bd.butceMB)); "
         + "koşanlar \(Bicim.mb(bd.rezervMB)) tutuyor, \(Bicim.mb(bd.bosMB)) yer var")
     let baski = s.baski(basinc: makine.basinc)
@@ -154,6 +172,7 @@ func durum(json: Bool) -> Int32 {
         var olcu = tahmin(b)
         if let c = b.canliMB { olcu += ", şu an \(Bicim.mb(c))" }
         if let t = b.tepeMB { olcu += ", tepe \(Bicim.mb(t))" }
+        if let c = cekirdekSatiri(b, tekBasina: g.kosanlar.count == 1) { olcu += "\n      \(c)" }
         if let k = b.duraklatma {
             olcu += "\n      duraklatıldı (\(k.neden == .elle ? "elle" : "bellek sıkıştı")), \(Bicim.suredir(an - k.baslangic)); `headroom devam \(b.fis)` sürdürür"
         }
@@ -176,4 +195,15 @@ func durum(json: Bool) -> Int32 {
         }
     }
     return 0
+}
+
+/// Koşan işin çekirdek satırı: "3,2 çekirdek (tepe 7,8) + Docker 1,2 · çekirdek sırası beklemesi %40".
+/// Docker VM'i makine genelidir: iş tek başına koşmuyorsa "öbür işlerle ortak" denir.
+func cekirdekSatiri(_ b: Bilet, tekBasina: Bool) -> String? {
+    guard let c = b.cekirdek else { return nil }
+    var s = Bicim.cekirdek(c)
+    if let t = b.tepeCekirdek { s += " (tepe \(Bicim.ondalik(t)))" }
+    if let d = b.dockerCekirdek, d >= 0.1 { s += " + Docker \(Bicim.ondalik(d))" + (tekBasina ? "" : " (öbür işlerle ortak)") }
+    if let o = b.beklemeOrani, o >= 0.1 { s += " · çekirdek sırası beklemesi %\(Int((o * 100).rounded()))" }
+    return s
 }

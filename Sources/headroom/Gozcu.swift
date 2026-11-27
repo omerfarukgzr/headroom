@@ -47,6 +47,14 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
     let ramMB = Kacak.fizikselRamMB
     var sikismaGordu: Double?
     var sonYetimBakisi = 0.0
+    // Faz 1 ölçümü: işin çekirdeği, Docker VM'i, kuyruk dışı en büyük yük (karar kullanmaz).
+    var cekirdekIz = CekirdekIzleyici()
+    var dockerIz = SurecGrubuIzleyici()
+    var dockerPidler: [Int32] = []
+    var disOnceki: (surecler: [Int32: Surec], zaman: Double)?
+    var sonDisBakis = 0.0
+    var enBuyukDis: DisYuk?
+    var sonKosanlar: [Bilet] = []
     // Son bilinen duraklatma kaydı: bilet silinse de durdurulan süreçler devam ettirilebilsin.
     var kayit: DuraklatmaKaydi?
     // Kabuk kqueue kurulmadan bittiyse (ESRCH) çıkış kodu bilinmez. kqueue kurulamadıysa eski yol: canlılık yoklaması.
@@ -66,8 +74,23 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
         if !dinliyor, !Surecler.ayniSurec(sahip, baslangic: baslangic) {
             return kapat(kuyruk, id: id, sahip: sahip, cikti: nil)
         }
-        let mb = Int(AgacOlcum.agacAyakIzi(sahip).bayt / 1_048_576)
+        let ornek = AgacOlcum.agacOrnegi(sahip)
+        let mb = Int(ornek.bayt / 1_048_576)
         tepe = max(tepe, mb)
+        cekirdekIz.ekle(ornek.surecler, zaman: an)
+        // Bütün süreçler seyrek taranır: Docker VM süreçleri ve kuyruk dışı en büyük yük buradan.
+        if an - sonDisBakis >= Duraklatma.disYukAraligi {
+            sonDisBakis = an
+            let hepsi = Surecler.hepsi()
+            dockerPidler = hepsi.values.filter { Docker.vmSureciMi($0.ad) }.map(\.pid)
+            if let o = disOnceki, let d = KuyrukDisi.enBuyukYuk(onceki: o.surecler, simdiki: hepsi, gecen: an - o.zaman,
+                                                                 kosanlar: sonKosanlar, oturumlar: Oturumlar.oku()),
+               d.cekirdek > (enBuyukDis?.cekirdek ?? 0) {
+                enBuyukDis = d
+            }
+            disOnceki = (hepsi, an)
+        }
+        dockerIz.ekle(dockerPidler.compactMap { AgacOlcum.rusage($0)?.islemci }, zaman: an)
         // Sıkışma hızları iş koşarken de taze kalsın (yeni gelen `headroom al` beklemeden, duraklatma kararı da
         // güncel hızla verilsin); sıkışma görülürse bilete yazılır, bitişin bellek kaynaklı olup olmadığına bakılır.
         let ayar = Ayarlar.oku()
@@ -89,6 +112,18 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
                 return (false, 0, nil)
             }
             b.canliMB = mb
+            func yuvarla(_ d: Double) -> Double { (d * 100).rounded() / 100 }
+            b.cekirdek = cekirdekIz.son.map(yuvarla)
+            if cekirdekIz.tepe > 0 { b.tepeCekirdek = yuvarla(cekirdekIz.tepe) }
+            b.islemciSn = yuvarla(cekirdekIz.islemciSn)
+            b.beklemeOrani = cekirdekIz.beklemeOrani.map(yuvarla)
+            if !dockerPidler.isEmpty {
+                b.dockerCekirdek = dockerIz.son.map(yuvarla)
+                b.dockerSn = yuvarla(dockerIz.toplamSn)
+            }
+            sonKosanlar = biletler.filter { $0.durum == .kosuyor }
+            b.birlikte = max(b.birlikte ?? 0, sonKosanlar.filter { $0.id != id }.count)
+            if let d = enBuyukDis { b.disYuk = DisYuk(ad: d.ad, cekirdek: yuvarla(d.cekirdek)) }
             b.tepeMB = max(b.tepeMB ?? 0, tepe)
             b.olcumZamani = an
             b.gozcuPid = getpid()

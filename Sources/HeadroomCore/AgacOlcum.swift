@@ -95,8 +95,8 @@ public enum KuyrukDisi {
 
     /// Bilinen ağır süreçlerden hiçbir koşan biletin ağacında olmayanlar. Her ağacın yalnız en üstteki ağır süreci
     /// listelenir, belleği bütün ağacın toplamıdır. Pahalıdır (bütün süreçleri gezer); `headroom durum` ve uygulama çağırır.
-    public static func bul(kosanlar: [Bilet], enAzBayt: UInt64 = 0) -> [DisIs] {
-        let surecler = Surecler.hepsi()
+    public static func bul(kosanlar: [Bilet], enAzBayt: UInt64 = 0, surecler hazir: [Int32: Surec]? = nil) -> [DisIs] {
+        let surecler = hazir ?? Surecler.hepsi()
         var ebeveyn: [Int32: Int32] = [:]
         for (p, s) in surecler { ebeveyn[p] = s.ppid }
         var kuyrukta = Set<Int32>()

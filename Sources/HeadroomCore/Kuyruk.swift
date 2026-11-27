@@ -177,6 +177,12 @@ public final class Kuyruk {
             ek["duraklatmaSayisi"] = n
             ek["duraklatmaSn"] = toplam
         }
+        // Faz 1: çekirdek ölçüsü (karar kullanmaz). Ortalama = işlemci süresi / duvar saati.
+        let olcu = Kuyruk.cekirdekOzeti(b, sure: sure)
+        for (k, v) in olcu.gunluk { ek[k] = v }
+        if let anahtar = b.anahtar, let t = BellekGecmisi.tekBasinaSure(anahtar: anahtar, isAdi: b.isAdi) {
+            ek["tekBasinaSure"] = t
+        }
         gunlukYaz(olay: "bitti", bilet: b, simdi: simdi, ek: ek)
         let tepe = b.tepeMB ?? 0
         if let anahtar = b.anahtar, tepe > 0 || [.bellek, .supheli, .kacak].contains(karar.tur) {
@@ -184,10 +190,29 @@ public final class Kuyruk {
             let bellek: Bool? = [.bilinmiyor, .kacak].contains(karar.tur) ? nil : (karar.tur == .bellek || karar.tur == .supheli)
             BellekGecmisi.ekle(anahtar: anahtar, isAdi: b.isAdi, kayit: BellekKaydi(tepeMB: tepe, sure: Int(sure), zaman: simdi,
                                                                     cikis: b.cikis, bellek: bellek, fis: b.fis,
-                                                                    kacak: karar.tur == .kacak ? true : nil))
+                                                                    kacak: karar.tur == .kacak ? true : nil,
+                                                                    cekirdek: olcu.ortalama, tepeCekirdek: b.tepeCekirdek,
+                                                                    dockerCekirdek: olcu.docker, birlikte: b.birlikte))
         }
         sil(b.id)
         return karar
+    }
+
+    /// Bitişte yazılacak çekirdek alanları: ortalama, tepe, işlemci süresi, bekleme oranı, Docker ortalaması,
+    /// birlikte koşan iş sayısı, en büyük kuyruk dışı yük. Ölçülmemiş alan yazılmaz.
+    static func cekirdekOzeti(_ b: Bilet, sure: Double) -> (gunluk: [String: Any], ortalama: Double?, docker: Double?) {
+        func yuvarla(_ d: Double) -> Double { (d * 100).rounded() / 100 }
+        var g: [String: Any] = [:]
+        let ortalama = b.islemciSn.flatMap { sure >= 1 ? yuvarla($0 / sure) : nil }
+        let docker = b.dockerSn.flatMap { sure >= 1 ? yuvarla($0 / sure) : nil }
+        if let v = ortalama { g["cekirdek"] = Ondalik(v) }
+        if let v = b.tepeCekirdek { g["tepeCekirdek"] = Ondalik(yuvarla(v)) }
+        if let v = b.islemciSn { g["islemciSn"] = Ondalik(yuvarla(v)) }
+        if let v = b.beklemeOrani { g["beklemeOrani"] = Ondalik(yuvarla(v)) }
+        if let v = docker { g["dockerCekirdek"] = Ondalik(v) }
+        if let v = b.birlikte { g["birlikte"] = v }
+        if let d = b.disYuk { g["disYuk"] = ["ad": d.ad, "cekirdek": yuvarla(d.cekirdek)] }
+        return (g, ortalama, docker)
     }
 
     public func gorunum() -> Gorunum {
@@ -275,8 +300,12 @@ public final class Kuyruk {
         var kayit: [String: Any] = ["zaman": Int(simdi), "olay": olay, "id": bilet.id, "sinif": bilet.sinif,
                                     "oturum": bilet.oturum, "komut": bilet.ozet, "fis": bilet.fis]
         for (k, v) in Kuyruk.kimlikAlanlari(bilet) { kayit[k] = v }
-        for (k, v) in ek { kayit[k] = (v as? Double).map { Int($0) } ?? v }
+        for (k, v) in ek { kayit[k] = (v as? Ondalik)?.deger ?? (v as? Double).map { Int($0) } ?? v }
         guard let veri = try? JSONSerialization.data(withJSONObject: kayit, options: [.sortedKeys]) else { return }
-        MakineDeposu.satirEkle(veri, yol: Yollar.gunluk.path, sinir: 1_000_000)
+        MakineDeposu.satirEkle(veri, yol: Yollar.gunluk.path, sinir: Kuyruk.gunlukSiniri)
     }
+
+    /// Günlük bu boyutu geçince `.1` olarak döner. Yoğun günde ~2,7 MB birikiyor (26-27 Kas 2026: 1 MB 9 saatte doldu);
+    /// döndükten hemen sonra da en az 7 gün kalsın diye 24 MB. Uygulama yalnız sonunu okur.
+    public static let gunlukSiniri = 24_000_000
 }

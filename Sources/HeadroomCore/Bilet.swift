@@ -103,6 +103,23 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     /// Gözcü işi kaçak diye durdurdu (ağaç ayak izi Mac'in kapasitesini aştı); bitiş `kacak` olur.
     public var kacak: KacakKaydi?
 
+    // Ölçerek karar planı, Faz 1: çekirdek ölçümü (karar bunları kullanmaz).
+    /// Ağacın son turdaki ve en yüksek çekirdek kullanımı (1 = tam bir çekirdek).
+    public var cekirdek: Double?
+    public var tepeCekirdek: Double?
+    /// İşin o ana kadar harcadığı işlemci süresi (sn; bitmiş çocuklar dahil).
+    public var islemciSn: Double?
+    /// Çekirdek bekleme / koşma oranı (`ri_runnable_time`); 1 = koştuğu kadar sıra bekledi.
+    public var beklemeOrani: Double?
+    /// O sırada Docker/OrbStack VM'inin çekirdeği (son tur) ve iş boyunca harcadığı işlemci (sn). Makine geneli:
+    /// iş tek başına koştuysa ona yazılabilir.
+    public var dockerCekirdek: Double?
+    public var dockerSn: Double?
+    /// İş koşarken aynı anda koşan öbür kuyruk işlerinin en çok sayısı (0 = tek başına koştu).
+    public var birlikte: Int?
+    /// İş boyunca görülen en büyük kuyruk dışı yük.
+    public var disYuk: DisYuk?
+
     public var fis: String { Sinif.harf(sinif) + (no.map(String.init) ?? "?") }
 
     public var duraklatildi: Bool { duraklatma != nil }

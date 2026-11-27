@@ -80,6 +80,8 @@ public enum Duraklatma {
     public static let gozcuSurumu = 3
     /// Gözcünün yetim (gözcüsü ölmüş duraklatılmış iş) bakma aralığı, sn. `temizle` de her çağrıda bakar.
     public static let yetimAraligi = 15.0
+    /// Gözcünün bütün süreçleri tarama aralığı (Docker VM süreçleri, kuyruk dışı en büyük yük), sn.
+    public static let disYukAraligi = 10.0
 
     /// İşi bu sürümün gözcüsü mü izliyor?
     public static func yonetilir(_ b: Bilet) -> Bool { (b.gozcuSurum ?? 0) >= gozcuSurumu && b.gozcuPid != nil }

@@ -14,6 +14,7 @@ import HeadroomCore
 /// değerler `zorlaniyor`, `zorlanmaBuyuk`; `sikisma.hizlar.swapout` ağır kademede kullanılır.
 /// 5: her biletta `kok` (çalışma kökü; `projeler --json` içindeki `kok` ile aynı fonksiyondan, `Projeler.isKoku`), `kuyrukDisi[]`
 /// satırlarında `kok` (sürecin klasöründen, `Projeler.projeKoku`); kök bulunamazsa alan yazılmaz.
+/// (5'e eklenen alanlar) üstte `kilit` {pid, komut, sure, aciklama}: kuyruk kilidi 2 sn'den uzun tutuluyorsa.
 let DURUM_SEMA_SURUMU = 5
 
 /// `headroom durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
@@ -24,10 +25,9 @@ func durum(json: Bool) -> Int32 {
     let kapi = makine.kapi(ayar)
     let kuyruk = Kuyruk()
     let an = simdi()
-    let g: Gorunum = kuyruk.kilitli {
-        kuyruk.temizle(simdi: an, ayarlar: ayar)
-        return kuyruk.gorunum()
-    }
+    // Okumak için kilit beklenmez: kilit doluysa biletler kilitsiz okunur (temizlik atlanır).
+    let g = kuyruk.okumaGorunumu(simdi: an, ayarlar: ayar)
+    let kilitUyarisi = Kuyruk.kilitUyarisi(simdi: an)
     let bd = BellekDurumu.hesapla(kosanlar: g.kosanlar, ayar: ayar, olcum: olcum)
     let sonBaslatma = kuyruk.sonBaslatma()
     func ayrinti(_ b: Bilet) -> KararAyrinti {
@@ -96,7 +96,7 @@ func durum(json: Bool) -> Int32 {
         if let v = s.zorlanmaBaslangic { sikisma["zorlanmaBaslangic"] = Int(v) }
         if let v = s.zorlanmaSakinSiden { sikisma["zorlanmaSakinSiden"] = Int(v) }
         if let v = s.kalan(ayar, simdi: an) { sikisma["kalan"] = v }
-        let cikti: [String: Any] = [
+        var cikti: [String: Any] = [
             "surum": DURUM_SEMA_SURUMU,
             "etkin": ayar.etkin, "kapiAcik": kapi.acik, "neden": kapi.neden,
             "islemci": Int(makine.islemci.rounded()), "islemciKullanici": Int(makine.islemciKullanici.rounded()),
@@ -114,12 +114,17 @@ func durum(json: Bool) -> Int32 {
                 return s
             },
         ]
+        // Kuyruk kilidi uzun tutuluyorsa kimde olduğu (alan yalnız o zaman yazılır).
+        if let k = Kuyruk.kilitSahibi(), an - k.zaman >= KilitSahibi.uyariSuresi {
+            cikti["kilit"] = ["pid": Int(k.pid), "komut": k.komut, "sure": Int(an - k.zaman), "aciklama": kilitUyarisi ?? ""]
+        }
         if let veri = try? JSONSerialization.data(withJSONObject: cikti, options: [.prettyPrinted, .sortedKeys]) {
             FileHandle.standardOutput.write(veri + Data("\n".utf8))
         }
         return 0
     }
 
+    if let k = kilitUyarisi { print("Uyarı: \(k)") }
     print("Makine: işlemci %\(Int(makine.islemci.rounded())) (kullanıcı %\(Int(makine.islemciKullanici.rounded())), "
         + "sistem %\(Int(makine.islemciSistem.rounded())); sınır kullanıcı payında %\(ayar.islemciEsigi)), "
         + "bellek %\(makine.bellekDolu) dolu, swap \(Bicim.bellek(makine.swapKullanilan)), basınç \(makine.basinc)")

@@ -93,6 +93,8 @@ public final class Olcer {
     private let tasarruflu: Int
     /// Okunan sanal bellek sayaçlarını ortak depoya yazıp sıkışma durumunu ilerletir.
     public var depoyaYaz = true
+    /// Makine kilidi için en çok bekleme (sn). Uygulamanın ana thread'i 0 verir: kilit doluysa dosyadaki durumu okur.
+    public var depoKilitBekleme = MakineDeposu.kilitBekleme
 
     public init() {
         hizli = Int(Olcer.sayi("hw.perflevel0.logicalcpu") ?? 0)
@@ -165,7 +167,8 @@ public final class Olcer {
             m.sikisma = depoyaYaz
                 ? MakineDeposu.guncelle(vm, ayar: a, ek: ["odaMB": m.odaMB, "basinc": m.basinc,
                                                          "kullanici": Int(m.islemciKullanici.rounded()),
-                                                         "sistem": Int(m.islemciSistem.rounded())])
+                                                         "sistem": Int(m.islemciSistem.rounded())],
+                                          bekleme: depoKilitBekleme)
                 : MakineDeposu.oku(simdi: an)
         }
         return m

@@ -32,11 +32,30 @@ public enum MakineDeposu {
 
     /// Yeni örneği ekler, hızı ve histerezisi ilerletir, durumu döndürür. Kendi kilidi vardır; kuyruk kilidinden bağımsızdır.
     /// `ek`, kalibrasyon satırına eklenecek alanlardır (çalışma odası, işlemci).
+    /// Kilit bu kadar saniyede alınamazsa örnek eklenmez, dosyadaki durum okunur: kilidi tutan süreç zaten taze bir
+    /// örnek yazıyordur. Böylece `durum` ve uygulamanın ana thread'i bu kilitte takılmaz.
+    public static let kilitBekleme = 0.5
+
     @discardableResult
-    public static func guncelle(_ ornek: VmOrnek, ayar: Ayarlar, ek: [String: Any] = [:]) -> SikismaDurumu {
+    public static func guncelle(_ ornek: VmOrnek, ayar: Ayarlar, ek: [String: Any] = [:],
+                                bekleme: Double = kilitBekleme) -> SikismaDurumu {
+        Oncelik.normalde { guncelleKilitli(ornek, ayar: ayar, ek: ek, bekleme: bekleme) }
+    }
+
+    private static func guncelleKilitli(_ ornek: VmOrnek, ayar: Ayarlar, ek: [String: Any], bekleme: Double) -> SikismaDurumu {
         Yollar.hazirla()
-        let fd = open(Yollar.makineKilit.path, O_CREAT | O_RDWR, 0o644)
-        if fd >= 0 { flock(fd, LOCK_EX) }
+        let fd = open(Yollar.makineKilit.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o644)
+        if fd >= 0 {
+            var deneme = 0
+            while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+                deneme += 1
+                if Double(deneme) * 0.01 >= bekleme {
+                    close(fd)
+                    return oku(simdi: ornek.zaman)
+                }
+                usleep(10_000)
+            }
+        }
         defer {
             if fd >= 0 {
                 flock(fd, LOCK_UN)

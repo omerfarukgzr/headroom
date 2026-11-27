@@ -22,16 +22,17 @@ public final class Kuyruk {
     // MARK: Depo
 
     /// Bütün okuma-karar-yazma adımları bu kilidin içinde yapılır; iki bekleyen aynı slotu alamaz.
+    /// Arka plan önceliğindeki süreç (gözcü) kilidi beklerken ve tutarken normal önceliğe çıkar (`Oncelik`).
+    /// Sahibi kilit dosyasına yazılır (`Kuyruk.kilitSahibi`).
     public func kilitli<T>(_ govde: () -> T) -> T {
-        let fd = open(Yollar.kilit.path, O_CREAT | O_RDWR, 0o644)
-        if fd >= 0 { flock(fd, LOCK_EX) }
-        defer {
-            if fd >= 0 {
-                flock(fd, LOCK_UN)
-                close(fd)
-            }
+        Oncelik.normalde {
+            let fd = Kuyruk.kilitAc()
+            guard fd >= 0 else { return govde() }
+            flock(fd, LOCK_EX)
+            Kuyruk.sahipYaz(fd)
+            defer { Kuyruk.birak(fd) }
+            return govde()
         }
-        return govde()
     }
 
     private func dosya(_ id: String) -> URL { Yollar.biletler.appendingPathComponent("\(id).json") }

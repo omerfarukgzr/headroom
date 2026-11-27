@@ -37,7 +37,8 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
         _ = write(h, &bir, 1)
         close(h)
     }
-    setpriority(PRIO_DARWIN_PROCESS, 0, PRIO_DARWIN_BG)
+    // Ölçüm ve bekleme arka planda; kilitler normal öncelikte tutulur (`Oncelik.normalde`, `Kuyruk.kilitli`).
+    Oncelik.arkaPlanaIn()
     let kuyruk = Kuyruk()
     guard let ilk = kuyruk.bul(id), ilk.durum == .kosuyor, ilk.sahipPid == sahip else { return 0 }
     let baslangic = ilk.sahipBaslangic
@@ -45,6 +46,7 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
     var tepe = ilk.tepeMB ?? 0
     let ramMB = Kacak.fizikselRamMB
     var sikismaGordu: Double?
+    var sonYetimBakisi = 0.0
     // Son bilinen duraklatma kaydı: bilet silinse de durdurulan süreçler devam ettirilebilsin.
     var kayit: DuraklatmaKaydi?
     // Kabuk kqueue kurulmadan bittiyse (ESRCH) çıkış kodu bilinmez. kqueue kurulamadıysa eski yol: canlılık yoklaması.
@@ -74,8 +76,18 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
         if sikisma.sikisiyor { sikismaGordu = an }
         let basinc = Olcer.basinc()
         let kacakSiniri = Kacak.sinirMB(ayar: ayar, ramMB: ramMB)
+        // Gözcüsü ölmüş başka duraklatılmış iş varsa devam ettirilir. Seyrek bakılır ve önce kilitsiz bakılır:
+        // olağan turda kilit içinde bütün biletler okunmaz.
+        if an - sonYetimBakisi >= Duraklatma.yetimAraligi {
+            sonYetimBakisi = an
+            if kuyruk.yetimVar() { kuyruk.kilitli { _ = kuyruk.yetimleriDevamEttir(simdi: simdi()) } }
+        }
         let durum: (devam: Bool, bekle: Double, kacak: KacakEylemi?) = kuyruk.kilitli {
-            guard var b = kuyruk.bul(id), b.durum == .kosuyor, b.sahipPid == sahip else { return (false, 0, nil) }
+            // Biletler kilit içinde bir kez okunur; kendi biletimiz de duraklatma kararının koşanları da buradan.
+            let biletler = kuyruk.hepsi()
+            guard var b = biletler.first(where: { $0.id == id }), b.durum == .kosuyor, b.sahipPid == sahip else {
+                return (false, 0, nil)
+            }
             b.canliMB = mb
             b.tepeMB = max(b.tepeMB ?? 0, tepe)
             b.olcumZamani = an
@@ -84,8 +96,6 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
             b.gozcuSurum = Duraklatma.gozcuSurumu
             if let s = sikismaGordu { b.sonSikisma = s }
             kuyruk.yaz(b)
-            // Gözcüsü ölmüş başka duraklatılmış iş varsa devam ettirilir.
-            kuyruk.yetimleriDevamEttir(simdi: an)
             // Kaçak iş: ağaç Mac'in fiziksel kapasitesini aştı. Karar ve kayıt kilit altında, sinyaller kilit dışında
             // (SIGKILL'e kadar birkaç sn beklenir; öbür headroom süreçleri o sırada beklemesin).
             if let e = Kacak.karar(canliMB: mb, sinirMB: kacakSiniri, kayit: b.kacak, simdi: an), let s = kacakSiniri {
@@ -110,7 +120,8 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
                     kuyruk.yaz(b)
                 }
             }
-            let g = DuraklatmaGirdisi(kosanlar: kuyruk.gorunum().kosanlar, sikisma: sikisma, basinc: basinc, ayar: ayar, simdi: an)
+            let kosanlar = biletler.filter { $0.durum == .kosuyor }.map { $0.id == id ? b : $0 }
+            let g = DuraklatmaGirdisi(kosanlar: kosanlar, sikisma: sikisma, basinc: basinc, ayar: ayar, simdi: an)
             for e in Duraklatma.karar(g) where e.id == id {
                 switch e {
                 case .duraklat(_, let neden): b = kuyruk.duraklat(b, neden: neden, simdi: an, gozcu: getpid())

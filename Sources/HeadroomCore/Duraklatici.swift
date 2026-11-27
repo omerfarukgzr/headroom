@@ -66,13 +66,11 @@ public enum Duraklatici {
 
 extension Kuyruk {
     /// Duraklatılmış işin gözcüsü öldüyse (ya da hiç gözcüsü yoksa) işi devam ettirir. Kilit altında çağrılır;
-    /// `temizle` ve her gözcü her turda çağırır. Devam ettirilen biletleri döndürür.
+    /// `temizle` ve gözcü (yalnız `yetimVar()` ise, seyrek) çağırır. Devam ettirilen biletleri döndürür.
     @discardableResult
     public func yetimleriDevamEttir(simdi: Double) -> [Bilet] {
         var sonuc: [Bilet] = []
-        for b in hepsi() where b.durum == .kosuyor && b.duraklatildi {
-            let gozcu = b.duraklatma?.gozcuPid ?? b.gozcuPid
-            if let g = gozcu, Surecler.ayniSurec(g, baslangic: b.gozcuBaslangic) { continue }
+        for b in hepsi() where Kuyruk.yetimMi(b) {
             sonuc.append(devamEttir(b, neden: .gozcuYok, simdi: simdi))
         }
         return sonuc

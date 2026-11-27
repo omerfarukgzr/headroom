@@ -42,7 +42,11 @@ final class Durum: ObservableObject {
     var ornekKipi = false
 
     let kuyruk = Kuyruk()
-    private let olcer = Olcer()
+    private let olcer: Olcer = {
+        let o = Olcer()
+        o.depoKilitBekleme = 0
+        return o
+    }()
     private let smc = SMC()
     let tarama = DispatchQueue(label: "headroom.tarama", qos: .utility)
     /// Yardımcı çağrıları sırayla, süreç taramasını bekletmeden koşar.
@@ -66,10 +70,8 @@ final class Durum: ObservableObject {
         if let smc { fan = Fan.oku(smc) }
         let an = simdi
         let ayar = ayarlar
-        gorunum = kuyruk.kilitli {
-            kuyruk.temizle(simdi: an, ayarlar: ayar)
-            return kuyruk.gorunum()
-        }
+        // Ana thread kilit beklemez: kilit doluysa biletler kilitsiz okunur, temizlik sonraki tura kalır.
+        gorunum = kuyruk.okumaGorunumu(simdi: an, ayarlar: ayar)
         sonBaslatma = kuyruk.sonBaslatma()
         kararlariHesapla()
         grafiklereEkle()

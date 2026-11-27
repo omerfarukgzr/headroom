@@ -71,7 +71,7 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     public var islemciEsigi = 90
     /// Eski bellek doluluğu sınırı (%). Artık karar vermez, yalnız ekranda gösterilir; asıl kapı bellek bütçesidir.
     public var bellekEsigi = 90
-    /// Kuyruk işlerinin toplam bellek tavanı (MB). 0: RAM'in yarısı. Bütçe = min(tavan, canlı çalışma odası).
+    /// Kuyruk işlerinin toplam bellek tavanı (MB). 0: tavan yok (RAM). Bütçe = min(tavan, canlı oda + koşanların canlı ayak izi).
     public var bellekTavani = 0
     /// Geçmişi olmayan işin sınıfa göre bellek tahmini (MB).
     public var sinifBellek: [String: Int] = ["agir": 2048, "tarayici": 1536, "vm": 4096]
@@ -231,8 +231,13 @@ public struct Ayarlar: Codable, Equatable, Sendable {
 
     /// Kuyruk boşken kalacak çalışma odası `odaMB` iken `istekMB`'lık iş çok büyük mü (onay ister mi)?
     /// Bütçe = min(tavan, oda); bütçeye sığan iş hiçbir zaman çok büyük değildir. Saf.
+    ///
+    /// 19 Kas 2026: yalnız Mac'in fiziksel kapasitesini (`kapasiteMB`) aşan iş onay ister. Öncesinde odayı aşan her iş
+    /// onay bekliyordu; 12 GB'lık `pnpm typecheck:native` onaylanınca Mac sakin kaldı ve kullanıcı işini yapamadı.
+    /// Kapasiteye sığan büyük iş kuyrukta yalnız kalınca ve bellek zorlanmıyorken kendiliğinden başlar.
     public func cokBuyuk(istekMB: Int, odaMB: Int, ramMB: Int) -> Bool {
         guard istekMB > min(tavanMB(ramMB: ramMB), odaMB) else { return false }
+        if let kapasite = kapasiteMB(ramMB: ramMB), istekMB <= kapasite { return false }
         let oran = cokBuyukOran > 0 && Double(istekMB) > Double(odaMB) * cokBuyukOran
         let fark = cokBuyukFarkMB > 0 && istekMB - odaMB > cokBuyukFarkMB
         return oran || fark
@@ -256,7 +261,9 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     }
 
     /// Bellek tavanı (MB); 0 ise RAM'in yarısı.
-    public func tavanMB(ramMB: Int) -> Int { bellekTavani > 0 ? bellekTavani : max(1024, ramMB / 2) }
+    /// 20 Kas 2026: 0 artık tavan yok demektir (RAM kadar). Sabit RAM/2 tavanı Mac sakinken işleri bekletiyordu;
+    /// asıl sınır kasma kapısıdır (kademe), bütçe canlı odadan gelir.
+    public func tavanMB(ramMB: Int) -> Int { bellekTavani > 0 ? bellekTavani : max(1024, ramMB) }
 
     public static func oku() -> Ayarlar {
         guard let veri = try? Data(contentsOf: Yollar.ayarlar),

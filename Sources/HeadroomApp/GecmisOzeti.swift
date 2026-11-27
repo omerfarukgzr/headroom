@@ -51,7 +51,7 @@ extension Durum {
                               ortalamaSure: sureler.isEmpty ? nil : sureler.reduce(0, +) / Double(sureler.count),
                               ortalamaBekleme: liste.map(\.kayit.bekleme).reduce(0, +) / Double(liste.count),
                               tepeMB: liste.compactMap(\.kayit.tepeMB).max(),
-                              bellektenDuran: liste.filter { [.bellek, .supheli].contains(Gecmis.tur($0.kayit)) }.count)
+                              bellektenDuran: liste.filter { [.bellek, .supheli, .kacak].contains(Gecmis.tur($0.kayit)) }.count)
         }
         .sorted { ($0.tepeMB ?? -1, $0.kosu) > ($1.tepeMB ?? -1, $1.kosu) }
     }
@@ -110,14 +110,17 @@ extension Durum {
 struct GunGrafigi: View {
     var dilimler: [GunDilimi]
     var hafta: Bool
+    @State private var imlec: CGFloat?
+
+    /// Canvas ile üstüne gelme katmanının ortak ölçüleri.
+    private let sol: CGFloat = 34
+    private let grafik: CGFloat = 76
+    private let ustBosluk: CGFloat = 8
 
     var body: some View {
         let enCok = max(2, dilimler.map(\.isSayisi).max() ?? 0)
         let ust = Double(((enCok + 1) / 2) * 2)
         Canvas { ctx, boyut in
-            let sol: CGFloat = 34
-            let grafik: CGFloat = 76
-            let ustBosluk: CGFloat = 8
             let w = boyut.width - sol
             let n = CGFloat(max(1, dilimler.count))
             let adim = w / n
@@ -150,6 +153,30 @@ struct GunGrafigi: View {
             }
         }
         .frame(height: 126)
+        .overlay { GeometryReader { g in ipucu(g.size) } }
+        .uzerindeGezin($imlec)
         .accessibilityLabel(hafta ? "Gün başına koşan iş sayısı ve bellek baskısı" : "Yarım saatlik dilimlerde koşan iş sayısı ve bellek baskısı")
+    }
+
+    /// İmlecin altındaki dilim: soluk vurgu, ortasında kılavuz ve "14:00–14:30 · 3 iş · sakin".
+    @ViewBuilder private func ipucu(_ boyut: CGSize) -> some View {
+        let adim = (boyut.width - sol) / CGFloat(max(1, dilimler.count))
+        if let x = imlec, x >= sol, !dilimler.isEmpty {
+            let i = min(dilimler.count - 1, Int((x - sol) / adim))
+            let d = dilimler[i]
+            let sure = dilimler.count > 1 ? dilimler[1].bas - dilimler[0].bas : (hafta ? 86400 : 1800)
+            let zaman = hafta ? Metin.gun(d.bas) : "\(Metin.saatYalin(d.bas))–\(Metin.saatYalin(d.bas + sure))"
+            let baski = d.baski?.gecmisAdi ?? "ölçüm yok"
+            let orta = sol + (CGFloat(i) + 0.5) * adim
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(Color.white.opacity(0.05))
+                    .frame(width: adim, height: grafik + 20)
+                    .offset(x: sol + CGFloat(i) * adim, y: ustBosluk)
+                Kilavuz(x: orta, nokta: nil, renk: Tema.mavi, metin: "\(zaman) · \(d.isSayisi) iş · \(baski)")
+                    .frame(height: ustBosluk + grafik + 20)
+            }
+            .frame(width: boyut.width, height: boyut.height, alignment: .topLeading)
+            .allowsHitTesting(false)
+        }
     }
 }

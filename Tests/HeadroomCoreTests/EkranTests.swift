@@ -22,10 +22,10 @@ final class EkranTests: XCTestCase {
 
     func testBellekDar() {
         let c = DurumCumlesi.hesapla(girdi { $0.bekleyen = 2; $0.bellekBekleyen = 1; $0.bellekIstekMB = 6349 })
-        XCTAssertEqual(c.seviye, .uyari)
-        XCTAssertEqual(c.baslik, "Bellek dar, bir iş yer bekliyor")
+        XCTAssertEqual(c.seviye, .iyi, "Mac zorlanmıyorsa sırasını bekleyen iş uyarı değildir")
+        XCTAssertEqual(c.baslik, "Bir iş yer açılmasını bekliyor")
         XCTAssertEqual(c.olgu, "2 iş koşuyor · 3,2 GB yer var · bekleyen iş 6,2 GB istiyor")
-        XCTAssertEqual(DurumCumlesi.hesapla(girdi { $0.bellekBekleyen = 3 }).baslik, "Bellek dar, 3 iş yer bekliyor")
+        XCTAssertEqual(DurumCumlesi.hesapla(girdi { $0.bellekBekleyen = 3 }).baslik, "3 iş yer açılmasını bekliyor")
     }
 
     func testSikisma() {
@@ -101,11 +101,12 @@ final class EkranTests: XCTestCase {
         b.id = "b"
         b.tahminMB = 1300
         b.canliMB = 1300
-        let bd = BellekDurumu(tavanMB: 8192, odaMB: 6000, butceMB: 6000, rezervMB: 2048 + 1300)
+        // Bütçe = canlı oda + koşanların ayak izi (6000 + 1900 + 1300).
+        let bd = BellekDurumu(tavanMB: 16384, odaMB: 6000, butceMB: 9200, rezervMB: 2048 + 1300)
         let y = YerAcma.hesapla(kosanlar: [a, b], bellek: bd, ayar: Ayarlar()) { $0.id == "a" ? 50 : 120 }
         XCTAssertEqual(y?.bilet.id, "a")
-        // Bütçe en küçüğü(8192, 6000 + 1900) = 7900; rezerv 1300 kalır.
-        XCTAssertEqual(y?.sonraBosMB, 6600)
+        // a bitince bütçe değişmez (ayak izi odaya döner); rezerv 1300 kalır.
+        XCTAssertEqual(y?.sonraBosMB, 7900)
         XCTAssertNil(YerAcma.hesapla(kosanlar: [a, b], bellek: bd, ayar: Ayarlar()) { _ in nil })
         XCTAssertEqual(YerAcma.hesapla(kosanlar: [b], bellek: bd, ayar: Ayarlar()) { _ in nil }?.bilet.id, "b")
     }

@@ -154,6 +154,17 @@ struct DuzDugme: ButtonStyle {
     }
 }
 
+/// Kullanıcının yapması gereken tek eylem (ör. bekleyen işi "Başlat"): dolu mavi. Ekranda aynı anda bir tane olur.
+struct AnaDugme: ButtonStyle {
+    var kucuk = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Tema.yazi(kucuk ? 11.5 : 12, .semibold)).foregroundStyle(.white).lineLimit(1)
+            .padding(.horizontal, kucuk ? 10 : 12).padding(.vertical, kucuk ? 3 : 5)
+            .background(Tema.mavi.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: kucuk ? 5 : 6))
+    }
+}
+
 /// Kuyruğu açıp kapatan anahtar.
 struct KuyrukAnahtari: View {
     @ObservedObject var d: Durum

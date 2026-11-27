@@ -35,14 +35,31 @@ final class KabulTests: XCTestCase {
         a.bellekTavani = 8192
         XCTAssertEqual(BellekDurumu.hesapla(kosanlar: [], ayar: a, olcum: olcum(oda: 6000)).butceMB, 6000)
         XCTAssertEqual(BellekDurumu.hesapla(kosanlar: [], ayar: a, olcum: olcum(oda: 9000)).butceMB, 8192)
-        // Tavan 0: RAM'in yarısı.
-        XCTAssertEqual(BellekDurumu.hesapla(kosanlar: [], ayar: Ayarlar(), olcum: olcum(oda: 12000)).butceMB, 8192)
+        // Tavan 0: tavan yok, bütçe canlı oda (20 Kas 2026'ya kadar RAM'in yarısıydı).
+        XCTAssertEqual(BellekDurumu.hesapla(kosanlar: [], ayar: Ayarlar(), olcum: olcum(oda: 12000)).butceMB, 12000)
         // Rezerv: her iş için max(tahmin, canlı); tahmin yoksa sınıf varsayılanı.
         let kosan = [bilet("k1", durum: .kosuyor, tahmin: 1000, canli: 3000), bilet("k2", durum: .kosuyor, tahmin: 1500, canli: 200),
                      bilet("k3", "tarayici", durum: .kosuyor)]
-        let bd = BellekDurumu.hesapla(kosanlar: kosan, ayar: a, olcum: olcum(oda: 7000))
+        let bd = BellekDurumu.hesapla(kosanlar: kosan, ayar: Ayarlar(), olcum: olcum(oda: 7000))
         XCTAssertEqual(bd.rezervMB, 3000 + 1500 + 1536)
-        XCTAssertEqual(bd.bosMB, 7000 - 6036)
+        // Canlı oda koşanların ayak izini zaten düşmüş: bütçeye geri eklenir, boş yer = oda − kalan büyüme.
+        XCTAssertEqual(bd.butceMB, 7000 + 3200)
+        XCTAssertEqual(bd.bosMB, 7000 - (0 + 1300 + 1536))
+    }
+
+    /// 19 Kas 2026 (A465): typecheck koşuyor (tahmin 14 989, canlı 12 000), Mac sakin, canlı oda 11 545. 1,4 GB'lık
+    /// eslint eski hesapta (tavan 8 GB, ayak izi iki kez düşülüyordu) bekliyordu; artık başlar.
+    func testSakinMacteKucukIsBuyugunYanindaBaslar() {
+        // Typecheck tepesinde: ayak izi 12 000, ölçülmüş tepe 12 491 (tahmin 14 989 = 12 491 × 1,2), canlı oda 3 500.
+        var tc = bilet("tc", durum: .kosuyor, tahmin: 14989, canli: 12000)
+        tc.tahminKaynak = "gecmis"
+        let k = ayrinti("e", kosan: [tc], bekleyen: [bilet("e", tahmin: 1408)], olcum: olcum(oda: 3500))
+        XCTAssertEqual(k.karar, .basla(acKalma: false))
+        XCTAssertEqual(k.bellek.bosMB, 3500 - 490)  // 14989 ÷ 1,2 = 12490
+        // Typecheck yeni başlamışsa (ayak izi 1 000) daha 11,5 GB büyüyecek: eslint bekler.
+        tc.canliMB = 1000
+        let erken = ayrinti("e", kosan: [tc], bekleyen: [bilet("e", tahmin: 1408)], olcum: olcum(oda: 12000))
+        XCTAssertEqual(erken.tur, .bellek)
     }
 
     func testSigarsaBaslar() {
@@ -80,10 +97,11 @@ final class KabulTests: XCTestCase {
 
     func testTahminiAsanIsRezerviniBuyutur() {
         let kosan = [bilet("k1", durum: .kosuyor, tahmin: 1000, canli: 3000)]
-        let k = ayrinti("a", kosan: kosan, bekleyen: [bilet("a", tahmin: 2500)], olcum: olcum(oda: 5000))
+        // Bütçe 5000 + 3000; rezerv ayak izi 3000 (tahmin 1000 değil): 6000 > 5000 yer.
+        let k = ayrinti("a", kosan: kosan, bekleyen: [bilet("a", tahmin: 6000)], olcum: olcum(oda: 5000))
         guard case .bekle(let neden, _) = k.karar else { return XCTFail() }
         XCTAssertEqual(k.tur, .bellek)
-        XCTAssertTrue(neden.hasPrefix("2,4 GB istiyor, 2,0 GB yer var"), neden)
+        XCTAssertTrue(neden.hasPrefix("5,9 GB istiyor, 4,9 GB yer var"), neden)
         // Aynı işin ayak izi tahmininin altındaysa tahmin tutulur: 1000 + 2500 ≤ 5000.
         let kucuk = [bilet("k1", durum: .kosuyor, tahmin: 1000, canli: 300)]
         XCTAssertEqual(ayrinti("a", kosan: kucuk, bekleyen: [bilet("a", tahmin: 2500)], olcum: olcum(oda: 5000)).karar,

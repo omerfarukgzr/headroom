@@ -77,7 +77,10 @@ extension Durum {
         if sogumada(b) { return .soguma }
         if let t = ayrintilar[b.id]?.tur { return t }
         // Yeri tutulan işin son nedeni onaysa (ön planda 75 ile döndü) onay bekliyor sayılır.
-        if b.bekleTuru == BeklemeTuru.onay.rawValue, b.onay != true { return .onay }
+        // Kayıttaki etiket eski kuraldan kalmış olabilir (19 Kas 2026: eski sürümün yazdığı "onay" menüde sarı
+        // "onay bekliyor" gösterdi); yalnız iş bugünkü kurala göre de Mac'e sığmıyorsa onay sayılır.
+        if b.bekleTuru == BeklemeTuru.onay.rawValue, b.onay != true,
+           ayarlar.cokBuyuk(istekMB: b.tahmin(ayarlar), odaMB: bosOdaMB, ramMB: makine.ramMB) { return .onay }
         return nil
     }
 

@@ -152,7 +152,8 @@ public final class Kuyruk {
             || (b.sonSikisma.map { simdi - $0 <= Bitis.sikismaPayi } ?? false)
         let tahmin = b.tahminMB ?? Ayarlar.oku().sinifTahmini(b.sinif)
         let karar = Bitis.siniflandir(BitisOlgusu(cikis: b.cikis, sinyal: b.sinyal, tepeMB: b.tepeMB, tahminMB: tahmin,
-                                                  butceMB: b.butceMB, sikisma: sikisma, kacak: b.kacak))
+                                                  butceMB: b.butceMB, sikisma: sikisma, kacak: b.kacak,
+                                                  oncekiTepeler: b.anahtar.map { BellekGecmisi.oncekiTepeler(anahtar: $0, isAdi: b.isAdi) } ?? []))
         var ek: [String: Any] = ["sure": sure, "bitis": karar.tur.rawValue]
         if let t = b.tepeMB { ek["tepeMB"] = t }
         if let t = b.tahminMB { ek["tahminMB"] = t }
@@ -180,7 +181,7 @@ public final class Kuyruk {
         if let anahtar = b.anahtar, tepe > 0 || [.bellek, .supheli, .kacak].contains(karar.tur) {
             // Kaçak kaydı yazılır (geçmişte görünsün) ama `bellek` nil'dir ve `kacak` taşır: tahmine ve soğumaya girmez.
             let bellek: Bool? = [.bilinmiyor, .kacak].contains(karar.tur) ? nil : (karar.tur == .bellek || karar.tur == .supheli)
-            BellekGecmisi.ekle(anahtar: anahtar, kayit: BellekKaydi(tepeMB: tepe, sure: Int(sure), zaman: simdi,
+            BellekGecmisi.ekle(anahtar: anahtar, isAdi: b.isAdi, kayit: BellekKaydi(tepeMB: tepe, sure: Int(sure), zaman: simdi,
                                                                     cikis: b.cikis, bellek: bellek, fis: b.fis,
                                                                     kacak: karar.tur == .kacak ? true : nil))
         }
@@ -240,7 +241,7 @@ public final class Kuyruk {
         }
     }
 
-    /// Çok büyük işi onaylar ("Yine de başlat", `headroom baslat`): iş kuyrukta başka iş koşmuyorken ve sıkışma yokken
+    /// Çok büyük işi onaylar ("Başlat", `headroom baslat`): iş kuyrukta başka iş koşmuyorken ve sıkışma yokken
     /// tek başına başlar. Bilet bulunamadıysa ya da koşuyorsa false.
     @discardableResult
     public func onayla(_ id: String) -> Bool {

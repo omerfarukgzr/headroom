@@ -84,7 +84,7 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     /// Komut Claude'un Bash aracında arka planda mı koşuyor (`run_in_background`); `headroom kos` için true.
     /// Eski biletlerde yok: kendiliğinden duraklatılmazlar.
     public var arkaPlan: Bool?
-    /// Kullanıcı çok büyük işi onayladı ("Yine de başlat", `headroom baslat`): tek başına kuralıyla başlar.
+    /// Kullanıcı çok büyük işi onayladı ("Başlat", `headroom baslat`): tek başına kuralıyla başlar.
     public var onay: Bool?
     /// Gözcünün sürümü (`Duraklatma.gozcuSurumu`) ve başlangıç zamanı. Sürümü eski ya da olmayan gözcü işi
     /// duraklatamaz; böyle iş duraklatılmaz.
@@ -147,8 +147,14 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     /// Tahmin yoksa sınıf varsayılanı.
     public func tahmin(_ a: Ayarlar) -> Int { tahminMB ?? a.sinifTahmini(sinif) }
 
-    /// Bu işin bütçeden tuttuğu yer (MB): tahmin ile canlı ayak izinden büyük olanı. Tahmini aşan iş rezervini büyütür.
-    public func rezervMB(_ a: Ayarlar) -> Int { max(tahmin(a), canliMB ?? 0) }
+    /// Bu işin bütçeden tuttuğu yer (MB): beklenen tepe ile canlı ayak izinden büyük olanı. Tahmini aşan iş rezervini
+    /// büyütür. Tahmin geçmişten geldiyse beklenen tepe ölçülmüş tepedir (tahmin ÷ `gecmisCarpani`): pay yeni işi
+    /// başlatırken alınır, koşan işi ikinci kez şişirmez (20 Kas 2026: typecheck 12,5 GB ölçülüyor, 15 GB tutuyordu).
+    public func rezervMB(_ a: Ayarlar) -> Int {
+        let t = tahmin(a)
+        let beklenen = tahminKaynak == "gecmis" && a.gecmisCarpani > 1 ? Int(Double(t) / a.gecmisCarpani) : t
+        return max(beklenen, canliMB ?? 0)
+    }
 
     /// Soğumada mı (kullanıcı kaldırmadıysa)?
     public func sogumada(_ simdi: Double) -> Bool { sogumaAtla != true && (sogumaSonu ?? 0) > simdi }

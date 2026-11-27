@@ -66,7 +66,7 @@ final class KademeTests: XCTestCase {
         XCTAssertEqual(ayrinti("kucuk", bekleyen: siradakiler, .sakin).tur, .onundeki)
         // Odayı belirgin aşan iş zorlanmada da önce onay bekler.
         let o = KabulOlcumu(odaMB: 3000, ramMB: 16384, islemciKullanici: 20, sikisma: durum(.zorlaniyor), basinc: 2)
-        let k = Kuyruk.kararAyrintili(id: "dev", kosanlar: [], bekleyenler: [bilet("dev", tahmin: 8192)], ayarlar: Ayarlar(),
+        let k = Kuyruk.kararAyrintili(id: "dev", kosanlar: [], bekleyenler: [bilet("dev", tahmin: 30000)], ayarlar: Ayarlar(),
                                       olcum: o, simdi: 1100, sonBaslatma: 0)
         XCTAssertEqual(k.tur, .onay)
     }

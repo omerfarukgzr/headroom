@@ -285,7 +285,7 @@ final class AyarlarTests: XCTestCase {
         """#.utf8)
         let a = try JSONDecoder().decode(Ayarlar.self, from: veri)
         XCTAssertEqual(a.bellekTavani, 0)
-        XCTAssertEqual(a.tavanMB(ramMB: 16384), 8192)
+        XCTAssertEqual(a.tavanMB(ramMB: 16384), 16384)
         XCTAssertEqual(a.sinifTahmini("agir"), 2048)
         XCTAssertEqual(a.sinifTahmini("vm"), 4096)
         XCTAssertEqual(a.swapinKapat, 2500)

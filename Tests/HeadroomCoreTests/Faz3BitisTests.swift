@@ -52,6 +52,24 @@ final class Faz3BitisTests: XCTestCase {
 
     /// Koordinatörün sayıları: oda 5 GB, tahmin 8 GB → çok büyük, onay bekler.
     func testOlayinSayilariylaCokBuyuk() {
-        XCTAssertTrue(Ayarlar().cokBuyuk(istekMB: 8192, odaMB: 5120, ramMB: 16384))
+        XCTAssertFalse(Ayarlar().cokBuyuk(istekMB: 8192, odaMB: 5120, ramMB: 16384), "19 Kas 2026: Mac'e sığan iş onay beklemez")
+    }
+
+    /// 20 Kas 2026: typecheck her koşuda ~12 GB, tek başına koşup sıkışmayı kendisi üretiyor. Tepe önceki koşularla
+    /// aynı aralıktaysa şüpheli değil; yarıda kalmış gibi düşükse ya da çok şişmişse yine şüpheli.
+    func testOlaganTepeSupheliDegil() {
+        let onceki = [12192, 12267, 12491, 12349, 12350]
+        func k(_ tepe: Int, _ o: [Int] = onceki) -> BitisTuru {
+            Bitis.siniflandir(BitisOlgusu(cikis: 0, tepeMB: tepe, tahminMB: 14989, butceMB: 6671, sikisma: true,
+                                          oncekiTepeler: o)).tur
+        }
+        XCTAssertEqual(k(12350), .basarili)
+        XCTAssertEqual(k(8000), .supheli)       // ortancanın %85'inin altında: yarıda kesilmiş olabilir
+        XCTAssertEqual(k(17000), .supheli)      // en büyüğün 1,3 katından fazla
+        XCTAssertEqual(k(12350, [12000]), .supheli)  // tek önceki koşu yetmez
+        XCTAssertEqual(k(12350, []), .supheli)
+        // Sinyalle biten iş bu muafiyetten etkilenmez.
+        XCTAssertEqual(Bitis.siniflandir(BitisOlgusu(cikis: 137, tepeMB: 12350, tahminMB: 14989, butceMB: 6671,
+                                                     sikisma: true, oncekiTepeler: onceki)).tur, .bellek)
     }
 }

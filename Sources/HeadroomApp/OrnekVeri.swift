@@ -64,12 +64,12 @@ extension Durum {
             g.kosanlar[1].duraklatma = DuraklatmaKaydi(baslangic: an - 50, neden: .elle, gozcuPid: 52_001)
             g.kosanlar[1].duraklatmaSayisi = 1
             g.kosanlar.removeFirst()
-            g.bekleyenler[0].tahminMB = 8192
-            g.bekleyenler[0].tahminAciklama = "aynı komutun son 3 koşusunun tepesi 6,8 GB × 1,2"
+            g.bekleyenler[0].tahminMB = 30_720
+            g.bekleyenler[0].tahminAciklama = "aynı komutun son 3 koşusunun tepesi 25,6 GB × 1,2"
             g.bekleyenler[0].bekleTuru = BeklemeTuru.onay.rawValue
-            g.bekleyenler[0].bekleNeden = "8,0 GB istiyor (aynı komutun son 3 koşusunun tepesi 6,8 GB × 1,2); kuyruk boşken bu Mac'te "
+            g.bekleyenler[0].bekleNeden = "30,0 GB istiyor (aynı komutun son 3 koşusunun tepesi 25,6 GB × 1,2); kuyruk boşken bu Mac'te "
                 + "4,3 GB çalışma odası var, iş bu makineye sığmıyor; böyle iş kendiliğinden başlamaz, kullanıcı Headroom'dan "
-                + "\"Yine de başlat\" derse ya da `headroom baslat A\(g.bekleyenler[0].no ?? 0)` koşarsa kuyrukta başka iş koşmuyorken tek başına başlar"
+                + "\"Başlat\" derse ya da `headroom baslat A\(g.bekleyenler[0].no ?? 0)` koşarsa kuyrukta başka iş koşmuyorken tek başına başlar"
             g.rezerveler = []
         }
         if hal == .zorlaniyor {

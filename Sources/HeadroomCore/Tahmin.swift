@@ -123,6 +123,15 @@ public enum Tahminci {
     }
 
     public static func anahtar(komut: String, cwd: String) -> String { kok(komut: komut, cwd: cwd) + " :: " + imza(komut) }
+
+    /// İş adı anahtarı: aynı kök + işin adı (`pnpm typecheck:native`, `go build`). Claude aynı ağır işi her seferinde
+    /// başka bir birleşik satırla yazar (`> log; echo rc=$?; tail …`, öndeki `python3 - <<EOF` adımları); tam imza
+    /// tutmayınca tahmin buna düşer. 17–19 Kas 2026: tam imza işlerin %10'unu tanıyordu, iş adıyla %79.
+    public static func adAnahtari(anahtar: String, isAdi: String?) -> String? {
+        guard let ad = isAdi?.trimmingCharacters(in: .whitespaces), !ad.isEmpty,
+              let r = anahtar.range(of: " :: ") else { return nil }
+        return String(anahtar[..<r.lowerBound]) + " :: ad: " + ad
+    }
 }
 
 // MARK: - Geçmiş tepe ayak izleri
@@ -158,10 +167,32 @@ public enum BellekGecmisi {
 
     public static func oku(anahtar: String) -> [BellekKaydi] { hepsi()[anahtar] ?? [] }
 
-    public static func ekle(anahtar: String, kayit: BellekKaydi) {
+    /// Tahmin için geçmiş: tam anahtarda sayılır kayıt varsa o, yoksa iş adı anahtarı. Soğuma yalnız tam anahtara bakar.
+    public static func tahminIcin(anahtar: String, isAdi: String?) -> [BellekKaydi] {
+        let h = hepsi()
+        return secim(tam: h[anahtar] ?? [], ad: Tahminci.adAnahtari(anahtar: anahtar, isAdi: isAdi).flatMap { h[$0] } ?? [])
+    }
+
+    /// Saf: tam anahtarda kaçak olmayan kayıt varsa onu, yoksa iş adı kayıtlarını seçer.
+    public static func secim(tam: [BellekKaydi], ad: [BellekKaydi]) -> [BellekKaydi] {
+        tam.contains { $0.kacak != true && $0.tepeMB > 0 } ? tam : ad
+    }
+
+    /// Bitiş ayrımı için önceki tepeler: tam anahtar ve iş adı kayıtları birlikte (aynı koşu bir kez), kaçaklar hariç.
+    public static func oncekiTepeler(anahtar: String, isAdi: String?) -> [Int] {
+        let h = hepsi()
+        let ad = Tahminci.adAnahtari(anahtar: anahtar, isAdi: isAdi).flatMap { h[$0] } ?? []
+        var gorulen = Set<String>()
+        return ((h[anahtar] ?? []) + ad).filter { $0.kacak != true && $0.tepeMB > 0 }
+            .filter { gorulen.insert("\($0.fis ?? "")|\($0.zaman)").inserted }.map(\.tepeMB)
+    }
+
+    public static func ekle(anahtar: String, isAdi: String? = nil, kayit: BellekKaydi) {
         var h = hepsi()
-        h[anahtar, default: []].append(kayit)
-        h[anahtar] = Array(h[anahtar]!.suffix(5))
+        for k in [anahtar, Tahminci.adAnahtari(anahtar: anahtar, isAdi: isAdi)].compactMap({ $0 }) {
+            h[k, default: []].append(kayit)
+            h[k] = Array(h[k]!.suffix(5))
+        }
         if h.count > 400 {
             let atilacak = h.sorted { ($0.value.last?.zaman ?? 0) < ($1.value.last?.zaman ?? 0) }.prefix(h.count - 400)
             for (k, _) in atilacak { h.removeValue(forKey: k) }

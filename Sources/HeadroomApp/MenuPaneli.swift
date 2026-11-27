@@ -64,9 +64,14 @@ struct MenuPaneli: View {
                 ForEach(Array(bekleyen.prefix(3).enumerated()), id: \.element.id) { i, b in
                     let tutulan = i >= d.gorunum.bekleyenler.count
                     let onay = d.beklemeTuru(b) == .onay
-                    satir(onay ? .onay : tutulan ? .tutuluyor : .sirada(i + 1), b,
-                          Text(tutulan && !d.sogumada(b) && !onay ? "yeri tutuluyor" : d.menuNedeni(b))
-                              .foregroundColor(d.beklemeRenk(b) == Tema.turuncu ? Tema.turuncu : Tema.y2))
+                    satir(onay ? .onay : tutulan ? .tutuluyor : .sirada(i + 1), b) {
+                        if d.elleBaslatilir(b) {
+                            Button("Başlat") { d.elleBaslat(b) }.buttonStyle(AnaDugme(kucuk: true))
+                        } else {
+                            Text(tutulan && !d.sogumada(b) && !onay ? "yeri tutuluyor" : d.menuNedeni(b))
+                                .foregroundColor(d.beklemeRenk(b) == Tema.turuncu ? Tema.turuncu : Tema.y2)
+                        }
+                    }
                 }
                 if bekleyen.count > 3 { dahaFazla(bekleyen.count - 3) }
             }
@@ -81,14 +86,40 @@ struct MenuPaneli: View {
         Text("ve \(n) iş daha").font(Tema.yazi(12)).foregroundStyle(Tema.y2).padding(.leading, 27).padding(.vertical, 4)
     }
 
-    /// işaret 18 · "go test · panel" esnek · sağda bellek ya da neden.
+    /// işaret 18 · "go test · panel" esnek · sağda bellek ya da neden; altında hangi oturumun başlattığı.
     private func satir(_ isaret: Isaret, _ b: Bilet, _ sag: Text) -> some View {
-        HStack(spacing: 9) {
+        satir(isaret, b) { sag }
+    }
+
+    private func satir<Sag: View>(_ isaret: Isaret, _ b: Bilet, @ViewBuilder _ sag: () -> Sag) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
             IsIsareti(isaret: isaret, boyut: 15).frame(width: 18)
-            IsBasligi(ad: b.gorunenAd, proje: b.gorunenProje, agirlik: .medium).frame(maxWidth: .infinity, alignment: .leading)
-            sag.font(Tema.yazi(12)).foregroundStyle(Tema.y2).lineLimit(1).fixedSize()
+            VStack(alignment: .leading, spacing: 1) {
+                IsBasligi(ad: b.gorunenAd, proje: b.gorunenProje, agirlik: .medium)
+                if !altSatir(b).isEmpty {
+                    Text(altSatir(b)).font(Tema.yazi(11.5)).foregroundStyle(Tema.y2)
+                        .lineLimit(1).truncationMode(.tail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            sag().font(Tema.yazi(12)).foregroundStyle(Tema.y2).lineLimit(1).fixedSize()
         }
         .padding(.vertical, 4)
-        .help("\(b.gorunenOturum)\n\(b.ozet)")
+        .help(ipucu(b))
+    }
+
+    /// "hd-pr-akisi · 1 dk 12 sn": oturum başlığı, koşuyorsa geçen süre.
+    private func altSatir(_ b: Bilet) -> String {
+        var parca = [b.gorunenOturum].filter { !$0.isEmpty }
+        if let bas = b.baslama { parca.append(Metin.kisaSure(d.simdi - bas)) }
+        return parca.joined(separator: " · ")
+    }
+
+    /// Üstüne gelince: oturum, terminal, komutun tamamı ve tahmin.
+    private func ipucu(_ b: Bilet) -> String {
+        var s = [b.gorunenOturum + (Durum.dolu(b.tty).map { " · \($0)" } ?? "")]
+        if let k = Durum.dolu(b.ozet) { s.append(k) }
+        s.append("Tahmin \(Metin.bellek(mb: b.tahmin(d.ayarlar)))")
+        return s.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }

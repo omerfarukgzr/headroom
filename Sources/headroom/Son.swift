@@ -40,7 +40,8 @@ func bellekMesajiYaz(_ b: Bilet, _ k: BitisKarari, simdi an: Double) {
     let olcum = Olcer.hizliKabulOlcumu()
     let bd = BellekDurumu.hesapla(kosanlar: kuyruk.gorunum().kosanlar, ayar: ayar, olcum: olcum)
     let gecmis = b.anahtar.map { BellekGecmisi.oku(anahtar: $0) } ?? []
-    let sonraki = Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: gecmis).mb
+    let tahminGecmisi = b.anahtar.map { BellekGecmisi.tahminIcin(anahtar: $0, isAdi: b.isAdi) } ?? []
+    let sonraki = Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: tahminGecmisi).mb
     let g = BellekMesajiGirdisi(fis: b.fis, sure: an - (b.baslama ?? an), karar: k, cikis: b.cikis, tepeMB: b.tepeMB,
                                 butceMB: bd.butceMB, bosMB: bd.bosMB, odaMB: bd.odaMB, sonrakiTahminMB: sonraki,
                                 soguma: Bitis.soguma(gecmis, ayar: ayar, simdi: an), tahminMB: b.tahminMB,

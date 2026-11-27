@@ -58,14 +58,12 @@ struct IslerEkrani: View {
     @ViewBuilder private func menu(_ o: IsOgesi) -> some View {
         switch o.tur {
         case .bekleyen(let b, let yer):
-            if d.sogumada(b) { Button("Şimdi başlat") { d.sogumayiKaldir(b) } }
-            if d.beklemeTuru(b) == .onay { Button("Yine de başlat") { d.onayla(b) } }
+            if d.elleBaslatilir(b) { Button("Başlat") { d.elleBaslat(b) } }
             if yer > 1 { Button("Öne al") { d.oneAl(b) } }
             Button("Sıradan çıkar") { d.cikar(b) }
             Button("Komutu kopyala") { d.kopyala(b.komut) }
         case .tutulan(let b):
-            if d.sogumada(b) { Button("Şimdi başlat") { d.sogumayiKaldir(b) } }
-            if d.beklemeTuru(b) == .onay { Button("Yine de başlat") { d.onayla(b) } }
+            if d.elleBaslatilir(b) { Button("Başlat") { d.elleBaslat(b) } }
             Button("Sıradan çıkar") { d.cikar(b) }
             Button("Komutu kopyala") { d.kopyala(b.komut) }
         case .kosan(let b):
@@ -87,6 +85,7 @@ struct IsAyrintisi: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             baslik
+            if let b = bekleyenBilet, d.elleBaslatilir(b) { baslatKutusu(b) }
             Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 6) { satirlar }
                 .font(Tema.yazi(12))
             if !komut.isEmpty {
@@ -99,6 +98,31 @@ struct IsAyrintisi: View {
             }
             dugmeler
         }
+    }
+
+    private var bekleyenBilet: Bilet? {
+        switch oge.tur {
+        case .bekleyen(let b, _), .tutulan(let b): return b
+        default: return nil
+        }
+    }
+
+    /// Kullanıcıyı bekleyen işte en üstte: ne beklediği tek cümle, altında tam genişlik "Başlat".
+    private func baslatKutusu(_ b: Bilet) -> some View {
+        let soguma = d.sogumada(b)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(soguma ? "Bellek yüzünden iki kez düştü, bir süre kendiliğinden başlamaz"
+                        : "Bu Mac'e sığmayacak kadar büyük, kendiliğinden başlamaz")
+                .font(Tema.yazi(12, .medium)).foregroundStyle(Tema.y1).fixedSize(horizontal: false, vertical: true)
+            Text("Başlatırsan kuyrukta başka iş kalmayınca tek başına koşar.")
+                .font(Tema.yazi(11.5)).foregroundStyle(Tema.y2).fixedSize(horizontal: false, vertical: true)
+            Button { d.elleBaslat(b) } label: { Text("Başlat").frame(maxWidth: .infinity) }
+                .buttonStyle(AnaDugme())
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Tema.turuncu.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Tema.turuncu.opacity(0.35), lineWidth: 1))
     }
 
     private var baslik: some View {
@@ -134,7 +158,8 @@ struct IsAyrintisi: View {
                         let kisa = d.beklemeKisa(b)
                         Text(kisa.hasPrefix("Onay bekliyor: ") ? Metin.buyukBasla(String(kisa.dropFirst(15))) : kisa).foregroundStyle(Tema.y2)
                     }
-                    if let uzun = b.bekleNeden, !uzun.isEmpty {
+                    // Kullanıcıyı bekleyen işte uzun gerekçe üstteki kutuyla aynı şeyi söyler; yazılmaz.
+                    if let uzun = b.bekleNeden, !uzun.isEmpty, !d.elleBaslatilir(b) {
                         Text(Metin.buyukBasla(uzun)).font(Tema.yazi(11)).foregroundStyle(Tema.y3).textSelection(.enabled)
                     }
                 }
@@ -235,15 +260,11 @@ struct IsAyrintisi: View {
         switch oge.tur {
         case .bekleyen(let b, let yer):
             HStack(spacing: 8) {
-                if d.sogumada(b) { Button("Şimdi başlat") { d.sogumayiKaldir(b) }.buttonStyle(DuzDugme()) }
-                if d.beklemeTuru(b) == .onay { Button("Yine de başlat") { d.onayla(b) }.buttonStyle(DuzDugme()) }
                 if yer > 1 { Button("Öne al") { d.oneAl(b) }.buttonStyle(DuzDugme()) }
                 Button("Sıradan çıkar") { d.cikar(b) }.buttonStyle(DuzDugme())
             }
         case .tutulan(let b):
             HStack(spacing: 8) {
-                if d.sogumada(b) { Button("Şimdi başlat") { d.sogumayiKaldir(b) }.buttonStyle(DuzDugme()) }
-                if d.beklemeTuru(b) == .onay { Button("Yine de başlat") { d.onayla(b) }.buttonStyle(DuzDugme()) }
                 Button("Sıradan çıkar") { d.cikar(b) }.buttonStyle(DuzDugme())
             }
         case .kosan(let b):

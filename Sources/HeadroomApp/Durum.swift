@@ -206,11 +206,22 @@ final class Durum: ObservableObject {
         hafifYenile()
     }
 
-    /// Çok büyük işi onaylar ("Yine de başlat"): kuyrukta başka iş koşmuyorken ve sıkışma yokken tek başına başlar.
+    /// Çok büyük işi onaylar ("Başlat"): kuyrukta başka iş koşmuyorken ve sıkışma yokken tek başına başlar.
     func onayla(_ b: Bilet) {
         guard !ornekKipi else { return }
         kuyruk.onayla(b.id)
         hafifYenile()
+    }
+
+    /// İş kendiliğinden başlamayıp kullanıcıyı mı bekliyor (soğumada ya da Mac'e sığmadığı için onayda)?
+    func elleBaslatilir(_ b: Bilet) -> Bool { sogumada(b) || beklemeTuru(b) == .onay }
+
+    /// Kullanıcıyı bekleyen ilk iş (genel bakış ve menü başlığındaki "Başlat" için).
+    var elleBekleyen: Bilet? { (gorunum.bekleyenler + gorunum.rezerveler).first(where: elleBaslatilir) }
+
+    /// Ekrandaki tek "Başlat" düğmesi: soğumadaysa soğumayı kaldırır, onay bekliyorsa onaylar.
+    func elleBaslat(_ b: Bilet) {
+        if sogumada(b) { sogumayiKaldir(b) } else { onayla(b) }
     }
 
     /// Koşan işi duraklatır ya da devam ettirir; isteği işin gözcüsü 1–2 sn içinde uygular.

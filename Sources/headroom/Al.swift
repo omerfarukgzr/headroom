@@ -28,8 +28,10 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         let anahtar = Tahminci.anahtar(komut: b.komut, cwd: b.cwd)
         let klasor = Siniflandirici.isKlasoru(komut: b.komut, cwd: b.cwd)
         var onbellek: [String: String?] = [:]
-        hazirlik = (Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: BellekGecmisi.oku(anahtar: anahtar)),
-                    anahtar, Siniflandirici.isAdi(komut: b.komut, ekKomutlar: ayar.ekKomutlar),
+        let isAdi = Siniflandirici.isAdi(komut: b.komut, ekKomutlar: ayar.ekKomutlar)
+        hazirlik = (Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar,
+                                    gecmis: BellekGecmisi.tahminIcin(anahtar: anahtar, isAdi: isAdi)),
+                    anahtar, isAdi,
                     Siniflandirici.projeAdi(kok: Projeler.depoKoku(klasor, onbellek: &onbellek), klasor: klasor))
         oturumKaydi = OturumBasligi.bul(pid: sahip, transcript: b.transcript)
     }
@@ -39,6 +41,13 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
     var sonNeden = ""
     var sonYer = 0
     var onayTuru = 0
+    // Bekleme kaydı: nedeni değişince günlüğe "bekliyor" yazılır; başlarken (ya da 75 ile ayrılırken) beklenen sürenin
+    // nedenlere dağılımı. Kuyrukta iş koşmuyor, Mac sakin ve iş uzun süredir bekliyorsa bir kez "takildi" yazılır.
+    var sonTur: String?
+    var nedenSn: [String: Double] = [:]
+    var oncekiAn = basla
+    var takildiYazildi = false
+    func dagilim() -> [String: Int] { nedenSn.mapValues { Int($0.rounded()) }.filter { $0.value > 0 } }
     while true {
         let ayar = Ayarlar.oku()
         let an = simdi()
@@ -103,7 +112,7 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 kuyruk.yaz(b)
                 kuyruk.sonBaslatmaYaz(an)
                 kuyruk.gunlukYaz(olay: "basladi", bilet: b, simdi: an, ek: [
-                    "bekleme": an - basla, "tahminMB": k.istekMB, "tahminKaynak": b.tahminKaynak ?? "sinif",
+                    "bekleme": an - basla, "kuyruktaSn": an - b.olusturma, "dagilim": dagilim(), "tahminMB": k.istekMB, "tahminKaynak": b.tahminKaynak ?? "sinif",
                     "butceMB": k.bellek.butceMB, "rezervMB": k.bellek.rezervMB, "odaMB": k.bellek.odaMB,
                 ])
                 let buyuk = k.istekMB > k.bellek.butceMB
@@ -115,6 +124,28 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                     b.bekleNeden = neden
                     b.bekleTuru = k.tur?.rawValue
                     kuyruk.yaz(b)
+                }
+                let turAdi = k.tur?.rawValue ?? "bilinmiyor"
+                let durum: [String: Any] = [
+                    "tur": turAdi, "neden": neden, "yer": yer, "kosan": g.kosanlar.count, "bekleyen": g.bekleyenler.count,
+                    "kademe": olcum.sikisma.baski(basinc: olcum.basinc).rawValue, "odaMB": olcum.odaMB,
+                    "istekMB": k.istekMB, "butceMB": k.bellek.butceMB, "bosMB": k.bellek.bosMB,
+                    "beklenen": Int(an - b.olusturma),
+                ]
+                if turAdi != sonTur {
+                    kuyruk.gunlukYaz(olay: "bekliyor", bilet: b, simdi: an, ek: durum)
+                    sonTur = turAdi
+                }
+                // Takılma: hiçbir iş koşmuyor, bellek sakin, iş kullanıcıyı beklemiyor ama 10 dk'dır başlamadı.
+                if !takildiYazildi, g.kosanlar.isEmpty, an - b.olusturma > 600, olcum.sikisma.baski(basinc: olcum.basinc) == .sakin,
+                   ![.onay, .soguma, .ayniIs].contains(k.tur) {
+                    var ek = durum
+                    ek["digerleri"] = g.bekleyenler.filter { $0.id != b.id }.map {
+                        "\($0.fis) \($0.bekleTuru ?? "?") \(Int(an - $0.olusturma))sn" + ($0.bekleyenPid.map(Surecler.canli) == true ? "" : " bekleyen-yok")
+                    }
+                    ek["dagilim"] = dagilim()
+                    kuyruk.gunlukYaz(olay: "takildi", bilet: b, simdi: an, ek: ek)
+                    takildiYazildi = true
                 }
                 return .bekle(neden: neden, yer: yer, tur: k.tur)
             }
@@ -137,6 +168,9 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
             hata("headroom: bu iş kullanıcı tarafından kuyruktan çıkarıldı, komut başlatılmadı. Yeniden denemeden önce kullanıcıya sor.")
             return SIRADA
         case .bekle(let neden, let yer, let t):
+            let simdiAn = simdi()
+            nedenSn[t?.rawValue ?? "bilinmiyor", default: 0] += simdiAn - oncekiAn
+            oncekiAn = simdiAn
             sonNeden = neden
             sonYer = yer
             onayTuru = t == .onay ? onayTuru + 1 : 0
@@ -151,6 +185,9 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 b.bekleyenPid = nil
                 b.sonGorulme = simdi()
                 kuyruk.yaz(b)
+                kuyruk.gunlukYaz(olay: "ayrildi", bilet: b, simdi: simdi(), ek: [
+                    "tur": b.bekleTuru ?? "bilinmiyor", "bekleme": simdi() - basla, "dagilim": dagilim(),
+                ])
             }
             if onayda {
                 // Olgu cümleleri; emir kipi yok.

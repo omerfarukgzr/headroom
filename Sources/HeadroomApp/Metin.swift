@@ -37,6 +37,7 @@ enum Metin {
     }
 
     private static let saatBicimi = bicimci("HH:mm")
+    private static let saniyeBicimi = bicimci("HH:mm:ss")
     private static let tarihBicimi = bicimci("d MMM HH:mm")
     private static let gunBicimi = bicimci("d MMM")
 
@@ -48,6 +49,9 @@ enum Metin {
 
     /// Her zaman "14:32".
     static func saatYalin(_ t: Double) -> String { saatBicimi.string(from: Date(timeIntervalSince1970: t)) }
+
+    /// "14:32:05": kısa grafiklerde üstüne gelince.
+    static func saatSaniye(_ t: Double) -> String { saniyeBicimi.string(from: Date(timeIntervalSince1970: t)) }
 
     /// "12 Kas".
     static func gun(_ t: Double) -> String { gunBicimi.string(from: Date(timeIntervalSince1970: t)) }

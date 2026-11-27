@@ -45,7 +45,12 @@ struct GenelBakis: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            DurumBasligi(cumle: d.durumCumlesi)
+            HStack(alignment: .top) {
+                DurumBasligi(cumle: d.durumCumlesi).frame(maxWidth: .infinity, alignment: .leading)
+                if let b = d.elleBekleyen {
+                    Button("\(b.gorunenAd) başlat") { d.elleBaslat(b) }.buttonStyle(AnaDugme()).padding(.top, 4)
+                }
+            }
             bellek
             HStack(alignment: .top, spacing: 18) {
                 yerTutanlar.frame(maxWidth: .infinity)
@@ -175,7 +180,7 @@ struct GenelBakis: View {
         return VStack(alignment: .leading, spacing: 4) {
             Istatistik(etiket: "Sıcaklık", deger: s > 0 ? "\(Int(s.rounded())) °C" : "–",
                        renk: s >= 90 ? Tema.kirmizi : (s >= 80 ? Tema.turuncu : Tema.y1))
-            Kivrim(ornekler: d.sicaklikGecmisi, renk: Tema.uygulama, enAzAralik: 6)
+            Kivrim(ornekler: d.sicaklikGecmisi, renk: Tema.uygulama, enAzAralik: 6) { "\(Int($0.rounded())) °C" }
         }
     }
 }

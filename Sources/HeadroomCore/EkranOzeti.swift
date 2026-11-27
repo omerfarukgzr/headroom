@@ -104,9 +104,10 @@ extension DurumCumlesi {
                                                      kosan, bekleyen))
         }
         if g.bellekBekleyen > 0 {
-            let kac = g.bellekBekleyen == 1 ? "bir iş" : "\(g.bellekBekleyen) iş"
+            let kac = g.bellekBekleyen == 1 ? "Bir iş" : "\(g.bellekBekleyen) iş"
             let istek = g.bellekIstekMB.map { "bekleyen iş \(Bicim.ekran(mb: $0)) istiyor" }
-            return DurumCumlesi(.uyari, "Bellek dar, \(kac) yer bekliyor", olgu(kosan, yer, istek))
+            // Mac zorlanmıyor (o durum yukarıda yakalandı): iş yalnız sırasını bekliyor, uyarı rengi verilmez.
+            return DurumCumlesi(.iyi, "\(kac) yer açılmasını bekliyor", olgu(kosan, yer, istek))
         }
         if g.sogumada > 0 {
             let kac = g.sogumada == 1 ? "Bellekten duran bir iş" : "Bellekten duran \(g.sogumada) iş"
@@ -256,7 +257,8 @@ public struct YerAcma: Equatable, Sendable {
             secilen = kosanlar.count == 1 ? kosanlar[0] : nil
         }
         guard let k = secilen else { return nil }
-        let butce = min(bellek.tavanMB, bellek.odaMB + (k.canliMB ?? 0))
+        // Bütçe zaten koşanların ayak izini içerir; k bitince ayak izi odaya döner, toplam değişmez.
+        let butce = bellek.butceMB
         let rezerv = max(0, bellek.rezervMB - k.rezervMB(ayar))
         return YerAcma(bilet: k, sonraBosMB: max(0, butce - rezerv))
     }

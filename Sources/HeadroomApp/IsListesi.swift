@@ -182,7 +182,12 @@ struct IsSatiri: View {
                 MiniCubuk(oran: (d.simdi - bas) / max(1, onceki), renk: Tema.mavi)
             }
         case .bekleyen(let b, _), .tutulan(let b):
-            Text(Metin.suredir(d.simdi - b.olusturma)).font(Tema.yazi(13)).foregroundStyle(Tema.y2)
+            if d.elleBaslatilir(b) {
+                Button("Başlat") { d.elleBaslat(b) }.buttonStyle(AnaDugme(kucuk: true))
+                    .help("Bu iş kendiliğinden başlamaz, senin başlatmanı bekliyor")
+            } else {
+                Text(Metin.suredir(d.simdi - b.olusturma)).font(Tema.yazi(13)).foregroundStyle(Tema.y2)
+            }
         case .dis, .biten:
             EmptyView()
         }

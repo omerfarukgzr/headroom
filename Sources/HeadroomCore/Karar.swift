@@ -27,7 +27,9 @@ public struct KabulOlcumu: Equatable, Sendable {
 public struct BellekDurumu: Equatable, Sendable {
     public var tavanMB: Int
     public var odaMB: Int
-    /// min(tavan, çalışma odası).
+    /// min(tavan, kuyruk boşken kalacak oda) = min(tavan, canlı oda + koşanların canlı ayak izi). Canlı oda koşanların
+    /// kullandığını zaten düşmüştür; rezerv aşağıda bir daha düşüldüğü için ayak izleri geri eklenir. Böylece boş yer =
+    /// canlı oda − koşanların tahminine kadar daha büyüyeceği kısım (20 Kas 2026; önceki hesap ayak izini iki kez düşüyordu).
     public var butceMB: Int
     /// Koşan işlerin rezervleri toplamı (her biri max(tahmin, canlı ayak izi)).
     public var rezervMB: Int
@@ -35,7 +37,7 @@ public struct BellekDurumu: Equatable, Sendable {
 
     public static func hesapla(kosanlar: [Bilet], ayar: Ayarlar, olcum: KabulOlcumu) -> BellekDurumu {
         let tavan = ayar.tavanMB(ramMB: olcum.ramMB)
-        return BellekDurumu(tavanMB: tavan, odaMB: olcum.odaMB, butceMB: max(0, min(tavan, olcum.odaMB)),
+        return BellekDurumu(tavanMB: tavan, odaMB: olcum.odaMB, butceMB: max(0, min(tavan, olcum.odaMB + kosanlar.reduce(0) { $0 + ($1.canliMB ?? 0) })),
                             rezervMB: kosanlar.reduce(0) { $0 + $1.rezervMB(ayar) })
     }
 }
@@ -139,7 +141,7 @@ extension Kuyruk {
         if onayBekler(ben) {
             let gerekce = ben.tahminAciklama.map { " (\($0))" } ?? ""
             return bekle(.onay, "\(Bicim.mb(istek)) istiyor\(gerekce); kuyruk boşken bu Mac'te \(Bicim.mb(bosOda)) çalışma odası "
-                + "var, iş bu makineye sığmıyor; böyle iş kendiliğinden başlamaz, kullanıcı Headroom'dan \"Yine de başlat\" derse "
+                + "var, iş bu makineye sığmıyor; böyle iş kendiliğinden başlamaz, kullanıcı Headroom'dan \"Başlat\" derse "
                 + "ya da `headroom baslat \(ben.fis)` koşarsa kuyrukta başka iş koşmuyorken tek başına başlar")
         }
         if toplam >= a.toplam {

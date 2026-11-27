@@ -27,41 +27,41 @@ final class Faz3KararTests: XCTestCase {
 
     func testCokBuyukOlcutu() {
         let a = Ayarlar()
-        // 5 GB oda: 8 GB çok büyük (oran ve fark), 6 GB değil (6 < 6,25 ve fark 1 GB).
-        XCTAssertTrue(a.cokBuyuk(istekMB: 8192, odaMB: 5120, ramMB: 16384))
-        XCTAssertFalse(a.cokBuyuk(istekMB: 6144, odaMB: 5120, ramMB: 16384))
-        // 5,5 GB oda, 6 GB iş: odayı az aşıyor.
-        XCTAssertFalse(a.cokBuyuk(istekMB: 6144, odaMB: 5632, ramMB: 16384))
-        // Küçük odada oran tutar (1 GB oda, 1,5 GB iş: fark 0,5 GB ama oran 1,5).
-        XCTAssertTrue(a.cokBuyuk(istekMB: 1536, odaMB: 1024, ramMB: 16384))
-        // Büyük odada fark tutar (10 GB oda, 12 GB iş: oran 1,2 ama fark 2 GB).
-        XCTAssertTrue(a.cokBuyuk(istekMB: 12288, odaMB: 10240, ramMB: 32768))
+        // 16 GB Mac'te kapasite 24 GB: ona sığan iş odayı ne kadar aşarsa aşsın onay istemez (19 Kas 2026).
+        XCTAssertFalse(a.cokBuyuk(istekMB: 8192, odaMB: 5120, ramMB: 16384))
+        XCTAssertFalse(a.cokBuyuk(istekMB: 14542, odaMB: 9061, ramMB: 16384))
+        XCTAssertFalse(a.cokBuyuk(istekMB: 1536, odaMB: 1024, ramMB: 16384))
+        XCTAssertFalse(a.cokBuyuk(istekMB: 12288, odaMB: 10240, ramMB: 32768))
+        // Kapasiteyi aşan iş onay ister.
+        XCTAssertTrue(a.cokBuyuk(istekMB: 30000, odaMB: 5120, ramMB: 16384))
         // Bütçeye sığan iş hiçbir zaman çok büyük değil.
         XCTAssertFalse(a.cokBuyuk(istekMB: 4000, odaMB: 5120, ramMB: 16384))
         var kapali = a
         kapali.cokBuyukOran = 0
         kapali.cokBuyukFarkMB = 0
-        XCTAssertFalse(kapali.cokBuyuk(istekMB: 8192, odaMB: 5120, ramMB: 16384))
+        XCTAssertFalse(kapali.cokBuyuk(istekMB: 30000, odaMB: 5120, ramMB: 16384))
     }
 
-    /// Kabul (a): oda 5 GB iken 8 GB'lık iş kuyruk boşken de başlamaz; onaylanınca tek başına başlar; 6 GB başlar.
+    /// Oda 5 GB iken 8 GB'lık iş onay beklemez, kuyruk boşken tek başına başlar; başka iş koşarken bekler.
+    /// Mac'e sığmayan (30 GB) iş onay bekler, onaylanınca tek başına başlar.
     func testCokBuyukIsOnayBekler() {
-        var b = bilet("b", "pnpm vue-tsc --noEmit", tahmin: 8192)
+        let orta = bilet("o", "pnpm typecheck:native", tahmin: 8192)
+        XCTAssertEqual(karar("o", bekleyen: [orta], oda: 5120).karar, .basla(acKalma: false))
+        let kosan = bilet("k", "go test ./x", tahmin: 500, durum: .kosuyor)
+        XCTAssertEqual(karar("o", kosan: [kosan], bekleyen: [orta], oda: 4600).tur, .buyukIs)
+
+        var b = bilet("b", "pnpm vue-tsc --noEmit", tahmin: 30000)
         let k = karar("b", bekleyen: [b], oda: 5120)
         XCTAssertEqual(k.tur, .onay)
         guard case .bekle(let neden, _) = k.karar else { return XCTFail() }
-        XCTAssertTrue(neden.hasPrefix("8,0 GB istiyor; kuyruk boşken bu Mac'te 5,0 GB çalışma odası var, iş bu makineye sığmıyor"), neden)
         XCTAssertTrue(neden.contains("`headroom baslat A1`"), neden)
         b.onay = true
         XCTAssertEqual(karar("b", bekleyen: [b], oda: 5120).karar, .basla(acKalma: false))
-        // Onaylı iş de başka iş koşarken başlamaz (tek başına kuralı).
-        let kosan = bilet("k", "go test ./x", tahmin: 500, durum: .kosuyor)
         XCTAssertEqual(karar("b", kosan: [kosan], bekleyen: [b], oda: 4600).tur, .buyukIs)
-        XCTAssertEqual(karar("c", bekleyen: [bilet("c", "go vet ./...", tahmin: 6144)], oda: 5120).karar, .basla(acKalma: false))
     }
 
     func testOnayBekleyenArkasindakininOnunuKesmez() {
-        var buyuk = bilet("b", "pnpm vue-tsc --noEmit", tahmin: 8192)
+        var buyuk = bilet("b", "pnpm vue-tsc --noEmit", tahmin: 30000)
         buyuk.olusturma = 0 // çok uzun beklemiş olsa da
         let kucuk = bilet("y", "go vet ./...", tahmin: 500, sira: 2)
         XCTAssertEqual(karar("y", bekleyen: [buyuk, kucuk], oda: 5120).karar, .basla(acKalma: false))
@@ -72,7 +72,7 @@ final class Faz3KararTests: XCTestCase {
         var kosan = bilet("k", "go test ./x", tahmin: 3000, durum: .kosuyor)
         kosan.canliMB = 3000
         let k = karar("b", kosan: [kosan], bekleyen: [bilet("b", "pnpm vue-tsc", tahmin: 7168)], oda: 5120)
-        XCTAssertEqual(k.tur, .buyukIs)
+        XCTAssertEqual(k.tur, .bellek)
     }
 
     // MARK: Bu Mac'te koşmayan komutlar

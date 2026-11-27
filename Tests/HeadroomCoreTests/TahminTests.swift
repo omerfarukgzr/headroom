@@ -76,6 +76,29 @@ final class TahminTests: XCTestCase {
         XCTAssertEqual(Tahminci.anahtar(komut: "cd frontend/admin && NODE_OPTIONS=--max-old-space-size=8192 vue-tsc", cwd: wt),
                        Tahminci.anahtar(komut: "vue-tsc", cwd: ana + "/frontend/admin"))
     }
+
+    /// 19 Kas 2026: aynı ağır iş farklı birleşik satırlarla yazılınca iş adı anahtarı tutar.
+    func testAdAnahtari() {
+        let a1 = Tahminci.anahtar(komut: "pnpm typecheck:native > ../../.prepush/t.log 2>&1; echo rc=$?", cwd: "/tmp/yok/admin")
+        let a2 = Tahminci.anahtar(komut: "pnpm typecheck:native > ../../.prepush/b.log; grep -c x b.log", cwd: "/tmp/yok/admin")
+        XCTAssertNotEqual(a1, a2)
+        let ad = Tahminci.adAnahtari(anahtar: a1, isAdi: "pnpm typecheck:native")
+        XCTAssertEqual(ad, "/tmp/yok/admin :: ad: pnpm typecheck:native")
+        XCTAssertEqual(ad, Tahminci.adAnahtari(anahtar: a2, isAdi: "pnpm typecheck:native"))
+        XCTAssertNil(Tahminci.adAnahtari(anahtar: a1, isAdi: nil))
+        XCTAssertNil(Tahminci.adAnahtari(anahtar: a1, isAdi: " "))
+    }
+
+    func testTahminIcinSecim() {
+        let k = { (mb: Int, kacak: Bool?) in BellekKaydi(tepeMB: mb, sure: 60, zaman: 1, kacak: kacak) }
+        XCTAssertEqual(BellekGecmisi.secim(tam: [k(900, nil)], ad: [k(12000, nil)]).map(\.tepeMB), [900])
+        XCTAssertEqual(BellekGecmisi.secim(tam: [], ad: [k(12000, nil)]).map(\.tepeMB), [12000])
+        XCTAssertEqual(BellekGecmisi.secim(tam: [k(46000, true)], ad: [k(12000, nil)]).map(\.tepeMB), [12000])
+        let t = Tahminci.tahmin(komut: "pnpm typecheck:native; echo yeni", sinif: "agir", ayar: Ayarlar(),
+                                gecmis: BellekGecmisi.secim(tam: [], ad: [k(12000, nil)]), kapasiteMB: 24576)
+        XCTAssertEqual(t.kaynak, .gecmis)
+        XCTAssertEqual(t.mb, 14400)
+    }
 }
 
 final class AgacOlcumTests: XCTestCase {

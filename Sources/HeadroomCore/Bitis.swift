@@ -34,9 +34,12 @@ public struct BitisOlgusu: Equatable, Sendable {
     public var sikisma: Bool
     /// Gözcü işi kaçak diye durdurduysa kaydı.
     public var kacak: KacakKaydi?
+    /// Aynı işin önceki koşularının tepe ayak izleri (kaçaklar hariç). Şüpheli ayrımında "her zamanki kadar" ölçüsü.
+    public var oncekiTepeler: [Int]
 
     public init(cikis: Int32?, sinyal: Int32? = nil, tepeMB: Int?, tahminMB: Int, butceMB: Int?, sikisma: Bool,
-                kacak: KacakKaydi? = nil) {
+                kacak: KacakKaydi? = nil, oncekiTepeler: [Int] = []) {
+        self.oncekiTepeler = oncekiTepeler
         self.cikis = cikis
         self.sinyal = sinyal
         self.tepeMB = tepeMB
@@ -87,7 +90,9 @@ public enum Bitis {
         let sig = sinyal(cikis: o.cikis, sinyal: o.sinyal)
         guard let sig, sonlandiran.contains(sig) else {
             if sig != nil { return BitisKarari(tur: .sinyal, sinyal: sig) }
-            if o.cikis == 0, o.sikisma, let t = o.tepeMB, let b = o.butceMB, b > 0, t > b {
+            // 20 Kas 2026: büyük iş (typecheck ~12 GB) tek başına koşup sıkışmayı kendisi üretiyor; her koşu şüpheli
+            // yazılıyor ve soğumaya giriyordu. Tepe önceki koşularla aynı aralıktaysa iş her zamanki işini bitirmiştir.
+            if o.cikis == 0, o.sikisma, let t = o.tepeMB, let b = o.butceMB, b > 0, t > b, !olagan(tepeMB: t, onceki: o.oncekiTepeler) {
                 return BitisKarari(tur: .supheli, gerekce: "iş bellek sıkışması sürerken bitti, tepe ayak izi \(Bicim.mb(t)) "
                     + "başlarkenki bütçeyi (\(Bicim.mb(b))) aştı", sigmaz: true)
             }
@@ -107,6 +112,15 @@ public enum Bitis {
         }
         guard !gerekce.isEmpty else { return BitisKarari(tur: .sinyal, sinyal: sig) }
         return BitisKarari(tur: .bellek, sinyal: sig, gerekce: gerekce.joined(separator: ", "), sigmaz: sigmaz)
+    }
+
+    /// Saf: tepe aynı işin önceki koşularının olağan aralığında mı? En az 2 önceki koşu gerekir; tepe ortancanın
+    /// %85'inden az değil (yarıda kesilen iş genelde tepesine ulaşmaz) ve en büyüğünün 1,3 katından fazla değil.
+    public static func olagan(tepeMB t: Int, onceki: [Int]) -> Bool {
+        let o = onceki.filter { $0 > 0 }.sorted()
+        guard o.count >= 2 else { return false }
+        let ortanca = o[o.count / 2]
+        return Double(t) >= Double(ortanca) * 0.85 && Double(t) <= Double(o.last!) * 1.3
     }
 
     public static func sinyalAdi(_ s: Int32) -> String {

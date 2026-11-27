@@ -7,6 +7,7 @@ struct BaskiGrafigi: View {
     var ornekler: [GrafikOrnegi]
     var simdi: Double
     var aralik: Double = 1800
+    @State private var imlec: CGFloat?
 
     var body: some View {
         let o = ornekler.filter { simdi - $0.zaman <= aralik }.sorted { $0.zaman < $1.zaman }
@@ -17,7 +18,9 @@ struct BaskiGrafigi: View {
             } else {
                 Canvas { ctx, boyut in ciz(ctx, boyut, o) }
                     .frame(height: 96)
-                    .overlay(alignment: .topLeading) { etiket(o) }
+                    .overlay(alignment: .topLeading) { if imlec == nil { etiket(o) } }
+                    .overlay { GeometryReader { g in ipucu(o, g.size) } }
+                    .uzerindeGezin($imlec)
             }
             HStack {
                 Text("\(Int(aralik / 60)) dk önce")
@@ -77,6 +80,15 @@ struct BaskiGrafigi: View {
         ctx.stroke(kenar, with: .color(Tema.yesil), lineWidth: 1.5)
     }
 
+    /// İmlecin altındaki ölçüm: saat, kademe ve eşiğe göre hız.
+    @ViewBuilder private func ipucu(_ o: [GrafikOrnegi], _ boyut: CGSize) -> some View {
+        if let x = imlec, let g = enYakin(o, zaman: simdi - aralik * Double(1 - x / max(1, boyut.width))) {
+            let p = nokta(g, boyut, ust(o))
+            Kilavuz(x: p.x, nokta: p, renk: g.seviye == .sakin ? Tema.yesil : g.seviye.renk,
+                    metin: "\(Metin.saatYalin(g.zaman)) · \(g.seviye.gecmisAdi) · eşiğe göre \(Metin.yuzde(g.deger * 100))")
+        }
+    }
+
     /// Son zorlanmanın en yüksek noktasının üstünde "11:52 zorlandı".
     private func sonZorlanma(_ o: [GrafikOrnegi]) -> (tepe: GrafikOrnegi, kotu: BaskiSeviyesi)? {
         guard let son = o.lastIndex(where: { $0.seviye > .sakin }) else { return nil }
@@ -107,24 +119,104 @@ struct Kivrim: View {
     var renk: Color
     /// Ölçeğin en az aralığı: düz seyirde çizgi titremesin.
     var enAzAralik: Double = 10
+    /// Üstüne gelince balonda değerin yazılışı ("%43", "72 °C").
+    var bicim: (Double) -> String = { Metin.yuzde($0) }
+    @State private var imlec: CGFloat?
 
     var body: some View {
         Canvas { ctx, boyut in
             guard ornekler.count >= 2 else { return }
-            let d = ornekler.map(\.deger)
-            let alt = d.min() ?? 0
-            let ust = max((d.max() ?? 0), alt + enAzAralik)
-            let bas = ornekler.first?.zaman ?? 0
-            let sure = max(1, (ornekler.last?.zaman ?? 1) - bas)
             var p = Path()
             for (i, o) in ornekler.enumerated() {
-                let n = CGPoint(x: boyut.width * CGFloat((o.zaman - bas) / sure),
-                                y: 2 + (boyut.height - 4) * CGFloat(1 - (o.deger - alt) / (ust - alt)))
+                let n = nokta(o, boyut)
                 if i == 0 { p.move(to: n) } else { p.addLine(to: n) }
             }
             ctx.stroke(p, with: .color(renk), lineWidth: 1.5)
         }
         .frame(height: 26)
+        .overlay {
+            GeometryReader { g in
+                if let x = imlec, ornekler.count >= 2,
+                   let o = enYakin(ornekler, zaman: bas + sure * Double(x / max(1, g.size.width))) {
+                    let n = nokta(o, g.size)
+                    Kilavuz(x: n.x, nokta: n, renk: renk, metin: "\(Metin.saatSaniye(o.zaman)) · \(bicim(o.deger))")
+                }
+            }
+        }
+        .uzerindeGezin($imlec)
         .accessibilityHidden(true)
+    }
+
+    private var bas: Double { ornekler.first?.zaman ?? 0 }
+    private var sure: Double { max(1, (ornekler.last?.zaman ?? 1) - bas) }
+
+    private func nokta(_ o: GrafikOrnegi, _ boyut: CGSize) -> CGPoint {
+        let d = ornekler.map(\.deger)
+        let alt = d.min() ?? 0
+        let ust = max((d.max() ?? 0), alt + enAzAralik)
+        return CGPoint(x: boyut.width * CGFloat((o.zaman - bas) / sure),
+                       y: 2 + (boyut.height - 4) * CGFloat(1 - (o.deger - alt) / (ust - alt)))
+    }
+}
+
+/// Zamanı verilen ana en yakın örnek.
+func enYakin(_ o: [GrafikOrnegi], zaman: Double) -> GrafikOrnegi? {
+    o.min { abs($0.zaman - zaman) < abs($1.zaman - zaman) }
+}
+
+extension BaskiSeviyesi {
+    /// Geçmiş için kısa ad: "sakin", "zorlandı", "sıkıştı".
+    var gecmisAdi: String {
+        switch self {
+        case .sakin: return "sakin"
+        case .zorlaniyor: return "zorlandı"
+        case .sikisti: return "sıkıştı"
+        }
+    }
+}
+
+extension View {
+    /// İmleç grafiğin üstündeyken yatay konumu `imlec`e yazar, çıkınca nil yapar.
+    func uzerindeGezin(_ imlec: Binding<CGFloat?>) -> some View {
+        contentShape(Rectangle()).onContinuousHover(coordinateSpace: .local) { faz in
+            switch faz {
+            case .active(let p): imlec.wrappedValue = p.x
+            case .ended: imlec.wrappedValue = nil
+            }
+        }
+    }
+}
+
+/// Grafiğin üstüne gelince: dikey kılavuz çizgi, çizgi üstünde nokta ve üstte küçük balon.
+/// Balon imlecin sağında durur, grafiğin sağ yarısında soluna geçer; böylece kenardan taşmaz.
+struct Kilavuz: View {
+    var x: CGFloat
+    var nokta: CGPoint?
+    var renk: Color
+    var metin: String
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                Path { p in
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x, y: g.size.height))
+                }
+                .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                if let n = nokta {
+                    Circle().fill(renk).frame(width: 7, height: 7)
+                        .overlay(Circle().stroke(Tema.zemin, lineWidth: 1.5))
+                        .position(n)
+                }
+                Text(metin)
+                    .font(Tema.yazi(10, .medium)).foregroundStyle(Tema.y1).monospacedDigit().fixedSize()
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(Tema.panel, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Tema.pencereCizgi, lineWidth: 0.5))
+                    .alignmentGuide(.leading) { d in x < g.size.width / 2 ? -(x + 6) : d.width - (x - 6) }
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+        }
+        .allowsHitTesting(false)
     }
 }

@@ -68,7 +68,8 @@ case "tahmin":
     let ayar = Ayarlar.oku()
     let sinif = Siniflandirici.sinif(komut: k, cwd: cwd, ayarlar: ayar)
     let anahtar = Tahminci.anahtar(komut: k, cwd: cwd)
-    let t = Tahminci.tahmin(komut: k, sinif: sinif ?? "agir", ayar: ayar, gecmis: BellekGecmisi.oku(anahtar: anahtar))
+    let t = Tahminci.tahmin(komut: k, sinif: sinif ?? "agir", ayar: ayar, gecmis: BellekGecmisi.tahminIcin(anahtar: anahtar,
+                                         isAdi: Siniflandirici.isAdi(komut: k, ekKomutlar: ayar.ekKomutlar)))
     print("sınıf: \(sinif.map(Sinif.ad) ?? "hafif (kuyruğa girmez)")")
     print("anahtar: \(anahtar)")
     print("tahmin: \(Bicim.mb(t.mb)) (\(t.aciklama)) [\(t.kaynak.rawValue)]")

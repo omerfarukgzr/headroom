@@ -75,6 +75,35 @@ MainActor.assumeIsolated {
         exit(0)
     }
 
+    // `HeadroomApp --olc simge|panel|tam [--sure 300]`: pencere ve simge açmadan tazeleme döngüsünü uygulamanın
+    // sıklığıyla koşturur, ilk 20 sn'den sonraki işlemci süresini "dakikada işlemci sn" olarak yazar ve çıkar
+    // (S7 ölçümü). Gerçek kuyruğa dokunmasın diye `HEADROOM_DIZIN` ile gerçek klasörün kopyasını verin.
+    if let ad = deger("--olc") {
+        guard let kapsam = ["simge": Tarayici.Kapsam.simge, "panel": .panel, "tam": .tam][ad] else { exit(64) }
+        let sure = deger("--sure").flatMap(Double.init) ?? 300
+        let durum = Durum()
+        func islemci() -> Double {
+            var r = rusage()
+            getrusage(RUSAGE_SELF, &r)
+            return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6
+        }
+        let aralik = kapsam == .simge ? 2.0 * Double(AppDelegate.gizliTur) : 2.0
+        durum.yenile(kapsam)
+        let zamanlayici = Timer.scheduledTimer(withTimeInterval: aralik, repeats: true) { _ in
+            MainActor.assumeIsolated { durum.yenile(kapsam) }
+        }
+        zamanlayici.tolerance = 0.5
+        var bas = 0.0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { bas = islemci() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20 + sure) {
+            let harcanan = islemci() - bas
+            print(String(format: "%@: %.3f işlemci sn/dk (%.2f%% çekirdek), %.2f sn / %.0f sn",
+                         ad, harcanan * 60 / sure, harcanan / sure * 100, harcanan, sure))
+            exit(0)
+        }
+        RunLoop.main.run()
+    }
+
     let delegate = AppDelegate()
     app.delegate = delegate
     app.run()

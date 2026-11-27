@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         zamanlayici = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.yenile(zorla: false) }
         }
+        // Uyanmalar başka işlerle birleşebilsin (enerji).
+        zamanlayici?.tolerance = 0.5
         if CommandLine.arguments.contains("--pencere") { pencereyiAc() }
     }
 
@@ -44,16 +46,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         durum.fanBirak()
     }
 
-    /// Bir şey ekrandayken 2 saniyede bir, değilken 6 saniyede bir ölçer. Süreç taraması yalnız pencere açıkken döner.
+    /// Bir şey ekrandayken 2 saniyede bir okur. Hiçbir şey ekranda değilken 10 saniyede bir ve yalnız menü çubuğu
+    /// simgesinin ihtiyacı kadar (renk, bekleyen sayısı): süreç taraması ve dosya okuması yapılmaz.
     private func yenile(zorla: Bool) {
         tik += 1
         let pencereAcik = pencere?.isVisible == true || ayarPenceresi?.isVisible == true
-        guard zorla || pencereAcik || popover.isShown || tik % 3 == 0 else { return }
-        durum.hafifYenile()
-        // Kuyruk dışı işler süreç taraması ister: pencere açıkken her turda, yalnız panel açıkken de bulunur.
-        if pencereAcik { durum.agirYenile() } else if popover.isShown { durum.agirYenile(tam: false) }
-        simgeyiGuncelle()
+        guard zorla || pencereAcik || popover.isShown || tik % AppDelegate.gizliTur == 0 else { return }
+        // Pencere açıkken süreç grupları, geçmiş ve ölçüm günlüğü; yalnız panel açıkken kuyruk dışı işler de okunur.
+        let kapsam: Tarayici.Kapsam = pencereAcik ? .tam : popover.isShown ? .panel : .simge
+        durum.yenile(kapsam) { [weak self] in self?.simgeyiGuncelle() }
     }
+
+    /// Ekranda bir şey yokken kaç turda bir (2 sn'lik) okunur.
+    static let gizliTur = 5
 
     private func simgeyiGuncelle() {
         let ad: String
@@ -86,8 +91,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         } else if popover.isShown {
             popover.performClose(nil)
         } else if let dugme = item.button {
-            yenile(zorla: true)
             popover.show(relativeTo: dugme.bounds, of: dugme, preferredEdge: .minY)
+            // Panel görünür olduktan sonra okunur: kuyruk dışı işler de hemen gelir. O ana kadar son okunan gösterilir.
+            yenile(zorla: true)
             // Uygulamayı öne almak, arkada duran ana pencereyi (ya da Ayarlar'ı) da öne getirir. Bir pencere açıkken
             // panel yalnız kendisi açılır; uygulama öne alınmaz.
             let pencereAcik = pencere?.isVisible == true || ayarPenceresi?.isVisible == true
@@ -180,9 +186,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             ayarPenceresi = p
         }
         NSApp.setActivationPolicy(.regular)
-        yenile(zorla: true)
         ayarPenceresi?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        yenile(zorla: true)
     }
 
     /// Pencere açıkken görünen uygulama menüsü: Ayarlar… (⌘,), Headroom'u aç, Kapat (⌘W), Çık (⌘Q).

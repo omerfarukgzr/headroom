@@ -63,9 +63,23 @@ public enum PayKurali {
     }
 }
 
-/// Go araçlarına pay: `GOMAXPROCS` (test ikilisinin `-parallel` varsayılanı ve runtime) ve `GOFLAGS=-p` (aynı anda
-/// derlenen/koşan paket sayısı). Komut metnine dokunulmaz; kullanıcının yazdığı bayrak her zaman kazanır.
+/// Go araçlarına pay: `GOFLAGS=-p` (aynı anda derlenen/koşan paket sayısı) ve `GOMAXPROCS` (her sürecin, test
+/// ikilisinin de, kullanabileceği çekirdek; `-parallel` ve derleyicinin `-c` varsayılanı da buradan). Komut metnine
+/// dokunulmaz; kullanıcının yazdığı bayrak her zaman kazanır.
+///
+/// Aynı anda en çok `-p` test ikilisi koşar, her biri `GOMAXPROCS` kadar çekirdek kullanır: toplam p × GOMAXPROCS.
+/// İkisine birden pay verilirse iş pay² çekirdeğe yayılır (27 Kas 2026 ölçüldü: pay 2 → `-p=2 GOMAXPROCS=2` ile
+/// sürekli ~4 çekirdek). Bu yüzden pay ikiye bölünür, çarpım payı geçmez: p = ⌊√pay⌋, GOMAXPROCS = ⌊pay / p⌋.
+/// pay 2 → 1×2, 3 → 1×3, 4 → 2×2, 6 → 2×3. GOMAXPROCS'un büyük tarafta kalması tek paketin `t.Parallel` testlerini
+/// ve tek paketlik komutu (`go test ./pkg`) korur.
 public enum GoPayi {
+    /// Payın `-p` ve `GOMAXPROCS` bölüşümü; çarpım payı geçmez.
+    public static func bolus(pay: Int) -> (paket: Int, gomaxprocs: Int) {
+        let n = max(1, pay)
+        let p = max(1, Int(Double(n).squareRoot()))
+        return (p, max(1, n / p))
+    }
+
     static let komutDeseni = Siniflandirici.onEk + #"go\s+(?:test|build|vet)\b"#
     /// Komutta kendi paralellik ayarı: `-p 4`, `-p=4`, `-parallel 2`, `-test.parallel=2`, `GOMAXPROCS=…`, `GOFLAGS=…`.
     static let kendiDesenleri = [
@@ -92,17 +106,19 @@ public enum GoPayi {
 
     /// Payın ortam değişkenleri; var olan `GOFLAGS` korunur.
     public static func ortam(pay: Int, mevcut: [String: String]) -> [String: String] {
-        let flags = mevcut["GOFLAGS"].flatMap { $0.isEmpty ? nil : $0 }.map { $0 + " -p=\(pay)" } ?? "-p=\(pay)"
-        return ["GOMAXPROCS": String(pay), "GOFLAGS": flags, "HEADROOM_PAY": String(pay)]
+        let b = bolus(pay: pay)
+        let flags = mevcut["GOFLAGS"].flatMap { $0.isEmpty ? nil : $0 }.map { $0 + " -p=\(b.paket)" } ?? "-p=\(b.paket)"
+        return ["GOMAXPROCS": String(b.gomaxprocs), "GOFLAGS": flags, "HEADROOM_PAY": String(pay)]
     }
 
     /// Hook'un sardığı komutun `source` ettiği dosyanın içeriği. Yalnız sabit atamalar: bash ve zsh'ta aynı çalışır,
     /// var olan `GOFLAGS` kabuğun kendisinde genişletilir.
     public static func ortamDosyasi(pay: Int) -> String {
-        """
-        # headroom çekirdek payı
-        export GOMAXPROCS=\(pay)
-        export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=\(pay)"
+        let b = bolus(pay: pay)
+        return """
+        # headroom çekirdek payı: \(pay) = \(b.paket) paket × \(b.gomaxprocs) çekirdek
+        export GOMAXPROCS=\(b.gomaxprocs)
+        export GOFLAGS="${GOFLAGS:+$GOFLAGS }-p=\(b.paket)"
         export HEADROOM_PAY=\(pay)
 
         """

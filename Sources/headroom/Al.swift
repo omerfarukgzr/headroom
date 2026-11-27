@@ -121,8 +121,10 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 ]
                 if let p = payKarari {
                     ek["payDurum"] = p.durum.rawValue
-                    ek["payBos"] = Ondalik((p.bosCekirdek * 10).rounded() / 10)
-                    ek["payIstek"] = p.istek
+                    if p.durum != .kendi {
+                        ek["payBos"] = Ondalik((p.bosCekirdek * 10).rounded() / 10)
+                        ek["payIstek"] = p.istek
+                    }
                     if let v = p.pay { ek["pay"] = v }
                 }
                 kuyruk.gunlukYaz(olay: "basladi", bilet: b, simdi: an, ek: ek)

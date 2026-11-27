@@ -115,14 +115,28 @@ final class PayTests: XCTestCase {
     }
 
     func testOrtam_VarOlanGOFLAGSKorunur() {
-        XCTAssertEqual(GoPayi.ortam(pay: 3, mevcut: [:]), ["GOMAXPROCS": "3", "GOFLAGS": "-p=3", "HEADROOM_PAY": "3"])
-        XCTAssertEqual(GoPayi.ortam(pay: 3, mevcut: ["GOFLAGS": "-mod=mod"])["GOFLAGS"], "-mod=mod -p=3")
+        XCTAssertEqual(GoPayi.ortam(pay: 4, mevcut: [:]), ["GOMAXPROCS": "2", "GOFLAGS": "-p=2", "HEADROOM_PAY": "4"])
+        XCTAssertEqual(GoPayi.ortam(pay: 4, mevcut: ["GOFLAGS": "-mod=mod"])["GOFLAGS"], "-mod=mod -p=2")
+    }
+
+    /// Aynı anda en çok p test ikilisi × GOMAXPROCS çekirdek: çarpım payı geçmez, payın büyük kısmı GOMAXPROCS'ta.
+    func testBolus_CarpimPayiGecmez() {
+        XCTAssertTrue(GoPayi.bolus(pay: 2) == (1, 2))
+        XCTAssertTrue(GoPayi.bolus(pay: 3) == (1, 3))
+        XCTAssertTrue(GoPayi.bolus(pay: 4) == (2, 2))
+        XCTAssertTrue(GoPayi.bolus(pay: 6) == (2, 3))
+        for pay in 1...16 {
+            let b = GoPayi.bolus(pay: pay)
+            XCTAssertLessThanOrEqual(b.paket * b.gomaxprocs, pay)
+            XCTAssertGreaterThanOrEqual(b.paket * b.gomaxprocs, pay * 2 / 3, "payın çoğu kullanılır (\(pay))")
+            XCTAssertLessThanOrEqual(b.paket, b.gomaxprocs)
+        }
     }
 
     /// Ortam dosyası gerçek kabukta `source` edilince GOMAXPROCS ve GOFLAGS doğru çıkar; var olan GOFLAGS korunur.
     func testOrtamDosyasi_KabuktaOkunur() throws {
         let dosya = FileManager.default.temporaryDirectory.appendingPathComponent("pay-\(UUID().uuidString).sh")
-        try GoPayi.ortamDosyasi(pay: 3).write(to: dosya, atomically: true, encoding: .utf8)
+        try GoPayi.ortamDosyasi(pay: 4).write(to: dosya, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: dosya) }
         for kabuk in ["/bin/bash", "/bin/zsh", "/bin/sh"] {
             let p = Process()
@@ -133,7 +147,7 @@ final class PayTests: XCTestCase {
             try p.run()
             p.waitUntilExit()
             let cikti = String(data: boru.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)!
-            XCTAssertEqual(cikti.trimmingCharacters(in: .whitespacesAndNewlines), "3|-mod=mod -p=3", kabuk)
+            XCTAssertEqual(cikti.trimmingCharacters(in: .whitespacesAndNewlines), "2|-mod=mod -p=2", kabuk)
         }
     }
 

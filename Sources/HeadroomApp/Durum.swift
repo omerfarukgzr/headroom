@@ -1,8 +1,8 @@
 import AppKit
 import HeadroomCore
 
-/// Ekranların gösterdiği her şey. Hafif yenileme (işlemci, bellek, fan, kuyruk) sürekli döner;
-/// süreç taraması, geçmiş ve ölçüm günlüğü yalnız pencere açıkken okunur.
+/// Ekranların gösterdiği her şey. Okuma `Tarayici`'da, arka planda yapılır; kapsamını ve sıklığını `AppDelegate`
+/// neyin ekranda olduğuna göre seçer.
 @MainActor
 final class Durum: ObservableObject {
     @Published var sekme: Sekme = .genel
@@ -41,38 +41,81 @@ final class Durum: ObservableObject {
     /// Örnek veriyle çiziliyorsa (`--ornek`) ölçüm ve dosya okuması yapılmaz.
     var ornekKipi = false
 
-    let kuyruk = Kuyruk()
-    private let olcer: Olcer = {
-        let o = Olcer()
-        o.depoKilitBekleme = 0
-        return o
-    }()
-    private let smc = SMC()
-    let tarama = DispatchQueue(label: "headroom.tarama", qos: .utility)
-    /// Yardımcı çağrıları sırayla, süreç taramasını bekletmeden koşar.
+    /// Ölçüm ve dosya okuması arka planda (`Tarayici.sira`); ana thread yalnız sonucu yayımlar.
+    let tarayici = Tarayici()
+    var kuyruk: Kuyruk { tarayici.kuyruk }
+    /// Yardımcı çağrılarını sırayla, süreç taramasını bekletmeden koşar.
     let fanSirasi = DispatchQueue(label: "headroom.fan", qos: .userInitiated)
     /// Ayarlardaki devir değişince kip kısa bir beklemeden sonra bir kez uygulanır.
     var fanBekleyen: DispatchWorkItem?
-    private var oncekiOrnek: [Int32: Surec] = [:]
-    private var oncekiZaman = 0.0
-    private var taramaSuruyor = false
+    /// Sırada ya da koşmakta olan tur; yeni istek bundan genişse koşan tur bitince bir tur daha yapılır.
+    private var suren: Tarayici.Kapsam?
+    private var bekleyen: Tarayici.Kapsam?
     private var sonBaslatma = 0.0
+    private var ayarYazimi = 0
 
     // MARK: Yenileme
 
-    /// İşlemci, bellek, fan, ayarlar ve kuyruk. Ucuz: birkaç sistem çağrısı ve küçük dosyalar.
+    /// Arka planda okur, sonucu ana thread'de yayımlar. Bir tur sürerken gelen istek kaybolmaz: tur bitince
+    /// istenen en geniş kapsamla bir kez daha okunur. `bitti` sonuç yayımlanınca çağrılır.
+    func yenile(_ kapsam: Tarayici.Kapsam, bitti: (() -> Void)? = nil) {
+        guard !ornekKipi else { return }
+        if suren != nil {
+            bekleyen = max(bekleyen ?? kapsam, kapsam)
+            if let bitti { sonrakiBitti.append(bitti) }
+            return
+        }
+        suren = kapsam
+        let t = tarayici
+        t.sira.async {
+            let s = t.oku(kapsam)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.uygula(s)
+                    self.suren = nil
+                    bitti?()
+                    if let b = self.bekleyen {
+                        self.bekleyen = nil
+                        let bekleyenler = self.sonrakiBitti
+                        self.sonrakiBitti = []
+                        self.yenile(b) { bekleyenler.forEach { $0() } }
+                    }
+                }
+            }
+        }
+    }
+    private var sonrakiBitti: [() -> Void] = []
+
+    /// Kullanıcı işlemini (kuyruğa yazan, kilit alan) arka planda yapar, ardından ekranı tazeler.
+    func arkada(_ is_: @escaping (Kuyruk) -> Void) {
+        let t = tarayici
+        t.sira.async { is_(t.kuyruk) }
+        yenile(.simge)
+    }
+
+    /// İşlemci, bellek, fan, ayarlar ve kuyruk; ana thread'de, hemen (yalnız `--resim` kipi).
     func hafifYenile() {
         guard !ornekKipi else { return }
-        simdi = Date().timeIntervalSince1970
-        let yeni = Ayarlar.oku()
-        if yeni != ayarlar { ayarlar = yeni }
-        makine = olcer.oku(ayar: ayarlar)
-        if let smc { fan = Fan.oku(smc) }
-        let an = simdi
-        let ayar = ayarlar
-        // Ana thread kilit beklemez: kilit doluysa biletler kilitsiz okunur, temizlik sonraki tura kalır.
-        gorunum = kuyruk.okumaGorunumu(simdi: an, ayarlar: ayar)
-        sonBaslatma = kuyruk.sonBaslatma()
+        uygula(tarayici.oku(.simge))
+    }
+
+    private func uygula(_ s: Tarayici.Sonuc) {
+        simdi = s.an
+        if ayarYazimi == 0, s.ayarlar != ayarlar { ayarlar = s.ayarlar }
+        makine = s.makine
+        if let f = s.fan, f != fan { fan = f }
+        gorunum = s.gorunum
+        sonBaslatma = s.sonBaslatma
+        if let g = s.gruplar, !g.isEmpty { gruplar = g }
+        if let d = s.disIsler { disIsler = d }
+        if let g = s.gecmis {
+            gecmis = g
+            gecmisYuklendi = true
+        }
+        if let o = s.olcumler {
+            olcumler = o
+            olcumYuklendi = true
+        }
         kararlariHesapla()
         grafiklereEkle()
         fanGuvenligi()
@@ -87,7 +130,7 @@ final class Durum: ObservableObject {
             sonuc[b.id] = Kuyruk.kararAyrintili(id: b.id, kosanlar: gorunum.kosanlar, bekleyenler: gorunum.bekleyenler,
                                                 ayarlar: ayarlar, olcum: olcum, simdi: simdi, sonBaslatma: sonBaslatma)
         }
-        ayrintilar = sonuc
+        if sonuc != ayrintilar { ayrintilar = sonuc }
     }
 
     private func grafiklereEkle() {
@@ -105,83 +148,13 @@ final class Durum: ObservableObject {
         baskiGecmisi.removeAll { an - $0.zaman > 1800 }
     }
 
-    /// Süreçleri tarar: sahibine göre gruplar, sıraya girmeden koşan işler ve (`tam` ise) geçmiş ile ölçüm günlüğü.
-    func agirYenile(tam: Bool = true) {
-        guard !ornekKipi, !taramaSuruyor else { return }
-        taramaSuruyor = true
-        let onceki = oncekiOrnek
-        let oncekiZaman = self.oncekiZaman
-        let makine = self.makine
-        let kosanlar = gorunum.kosanlar
-        let ayar = ayarlar
-        tarama.async {
-            let an = Date().timeIntervalSince1970
-            let ornek = Surecler.hepsi()
-            let gruplar = !tam || onceki.isEmpty ? [] : Gruplama.grupla(onceki: onceki, simdiki: ornek, gecen: an - oncekiZaman,
-                                                                         oturumlar: Oturumlar.oku(), makine: makine)
-            let dis = Durum.disSatirlari(kosanlar: kosanlar, ayar: ayar)
-            let gecmis = tam ? Durum.gecmisOku(ayar) : nil
-            let olcum = tam ? OlcumGecmisi.oku(baslangic: an - 8 * 86400) : nil
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.oncekiOrnek = ornek
-                    self.oncekiZaman = an
-                    if !gruplar.isEmpty { self.gruplar = gruplar }
-                    if let gecmis {
-                        self.gecmis = gecmis
-                        self.gecmisYuklendi = true
-                    }
-                    if let olcum {
-                        self.olcumler = olcum
-                        self.olcumYuklendi = true
-                    }
-                    self.disIsler = dis
-                    self.taramaSuruyor = false
-                }
-            }
-        }
-    }
-
-    /// Günlük + her işin görünen adı, projesi ve oturumu.
-    nonisolated static func gecmisOku(_ ayar: Ayarlar) -> [GecmisKaydi] {
-        Gecmis.oku(enCok: 4000, pay: 2_000_000).map { g in
-            GecmisKaydi(kayit: g, ad: g.isAdi ?? Siniflandirici.isAdi(komut: g.komut, ekKomutlar: ayar.ekKomutlar) ?? Metin.kisaAd(g.komut, sinif: g.sinif),
-                        proje: g.proje ?? "", oturum: Durum.dolu(g.oturumBasligi) ?? g.oturum)
-        }
-    }
-
-    nonisolated static func dolu(_ s: String?) -> String? {
-        guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
-        return t
-    }
-
-    /// Kuyruğun yakalamadığı ağır işler: adı, projesi (sürecin klasöründen) ve oturumu.
-    nonisolated static func disSatirlari(kosanlar: [Bilet], ayar: Ayarlar) -> [DisSatir] {
-        var onbellek: [String: String?] = [:]
-        return KuyrukDisi.bul(kosanlar: kosanlar, enAzBayt: 100 * 1_048_576).map { d in
-            let klasor = Projeler.cwd(d.pid)
-            let proje = klasor.map { Siniflandirici.projeAdi(kok: Projeler.depoKoku($0, onbellek: &onbellek), klasor: $0) } ?? ""
-            return DisSatir(pid: d.pid, komut: d.komut,
-                            ad: Siniflandirici.isAdi(komut: d.komut, ekKomutlar: ayar.ekKomutlar) ?? d.ad,
-                            proje: proje, oturum: OturumBasligi.bul(pid: d.pid, transcript: nil).baslik ?? "",
-                            sinif: Siniflandirici.sinif(komut: d.komut, cwd: klasor ?? "/", ayarlar: ayar),
-                            bellekMB: Int(d.bellek / 1_048_576), baslangic: d.baslangic)
-        }
-    }
+    nonisolated static func dolu(_ s: String?) -> String? { Tarayici.dolu(s) }
 
     /// İki örneği arka arkaya alıp sonucu hemen yazar (yalnız `--resim` kipi için).
     func senkronTara(ara: Double) {
         hafifYenile()
-        let ilk = Surecler.hepsi()
         Thread.sleep(forTimeInterval: ara)
-        hafifYenile()
-        let ornek = Surecler.hepsi()
-        gruplar = Gruplama.grupla(onceki: ilk, simdiki: ornek, gecen: ara, oturumlar: Oturumlar.oku(), makine: makine)
-        disIsler = Durum.disSatirlari(kosanlar: gorunum.kosanlar, ayar: ayarlar)
-        gecmis = Durum.gecmisOku(ayarlar)
-        olcumler = OlcumGecmisi.oku(baslangic: simdi - 8 * 86400)
-        gecmisYuklendi = true
-        olcumYuklendi = true
+        uygula(tarayici.oku(.tam, tamGecmis: true))
     }
 
     func ayarKaydet(_ degistir: (inout Ayarlar) -> Void) {
@@ -189,30 +162,36 @@ final class Durum: ObservableObject {
         degistir(&a)
         ayarlar = a
         guard !ornekKipi else { return }
-        a.kaydet()
         kararlariHesapla()
+        // Dosyaya arka planda yazılır. Yazım bitene kadar gelen turlar eski dosyayı okumuş olabilir; ekrandaki yeni
+        // ayar onlarla geri alınmasın.
+        ayarYazimi += 1
+        tarayici.sira.async {
+            a.kaydet()
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.ayarYazimi -= 1 } }
+        }
     }
 
     // MARK: Kullanıcı işlemleri
 
     func oneAl(_ b: Bilet) {
         guard !ornekKipi else { return }
-        kuyruk.oneAl(b.id)
-        hafifYenile()
+        let id = b.id
+        arkada { $0.oneAl(id) }
     }
 
     /// Soğumadaki işi soğumadan çıkarır; bellek ve yer kurallarına göre başlar.
     func sogumayiKaldir(_ b: Bilet) {
         guard !ornekKipi else { return }
-        kuyruk.sogumayiKaldir(b.id)
-        hafifYenile()
+        let id = b.id
+        arkada { $0.sogumayiKaldir(id) }
     }
 
     /// Çok büyük işi onaylar ("Başlat"): kuyrukta başka iş koşmuyorken ve sıkışma yokken tek başına başlar.
     func onayla(_ b: Bilet) {
         guard !ornekKipi else { return }
-        kuyruk.onayla(b.id)
-        hafifYenile()
+        let id = b.id
+        arkada { $0.onayla(id) }
     }
 
     /// İş kendiliğinden başlamayıp kullanıcıyı mı bekliyor (soğumada ya da Mac'e sığmadığı için onayda)?
@@ -229,9 +208,9 @@ final class Durum: ObservableObject {
     /// Koşan işi duraklatır ya da devam ettirir; isteği işin gözcüsü 1–2 sn içinde uygular.
     func duraklat(_ b: Bilet, _ duraklat: Bool) {
         guard !ornekKipi else { return }
-        kuyruk.duraklatmaIste(b.id, duraklat: duraklat)
-        hafifYenile()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { MainActor.assumeIsolated { self.hafifYenile() } }
+        let id = b.id
+        arkada { $0.duraklatmaIste(id, duraklat: duraklat) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { MainActor.assumeIsolated { self.yenile(.simge) } }
     }
 
     func cikar(_ b: Bilet) {
@@ -243,8 +222,8 @@ final class Durum: ObservableObject {
         uyari.addButton(withTitle: "Vazgeç")
         NSApp.activate(ignoringOtherApps: true)
         guard uyari.runModal() == .alertFirstButtonReturn, !ornekKipi else { return }
-        kuyruk.iptal(b.id)
-        hafifYenile()
+        let id = b.id
+        arkada { $0.iptal(id) }
     }
 
     func kopyala(_ metin: String) {

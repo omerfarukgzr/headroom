@@ -17,6 +17,9 @@ import HeadroomCore
 /// (5'e eklenen alanlar) üstte `kilit` {pid, komut, sure, aciklama}: kuyruk kilidi 2 sn'den uzun tutuluyorsa;
 /// üstte `disYuk` {ad, cekirdek}; biletlerde `cekirdek`, `tepeCekirdek`, `islemciSn`, `beklemeOrani`, `dockerCekirdek`,
 /// `birlikte`, `disYuk` (gözcü ölçtüyse); biletlerde `pay`, `payDurum` (`PayDurumu`), `payBos` (Faz 2, pay kararı verildiyse).
+/// (Faz 3) üstte `kapasiteKurali` (`kapali` | `golge` | `acik`) ve kip kapalı değilse `cekirdekDefteri` {kapasite, dolu,
+/// kuyruk, disYuk, rezerv, bos, olculenBos, yuk1, kasma?}; bekleyenlerde gölgedeyken `golge` {karar, neden?, tur?, deneme?};
+/// biletlerde `cekirdekTahmini`, `sureTahmini`, `deneme`; `nedenTuru` yeni değerler `cekirdek`, `kasma`.
 let DURUM_SEMA_SURUMU = 5
 
 /// `headroom durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
@@ -47,6 +50,24 @@ func durum(json: Bool) -> Int32 {
     let disYuk = KuyrukDisi.enBuyukYuk(onceki: ilkSurecler, simdiki: sonSurecler, gecen: sonZaman - ilkZaman,
                                        kosanlar: g.kosanlar, oturumlar: Oturumlar.oku())
     let s = makine.sikisma
+    // Faz 3: yeni kural. Açıkken kararı o verir; gölgedeyken bekleyenin yanında "yeni kural olsaydı" yazar.
+    let kip = ayar.kapasiteKurali
+    let cekirdekOlcumu = kip == .kapali ? nil : CekirdekOlcumu(makine: makine, disEnBuyuk: disYuk)
+    let defter = cekirdekOlcumu.map { CekirdekDefteri.hesapla(kosanlar: g.kosanlar, olcum: $0, simdi: an) }
+    func yeniAyrinti(_ b: Bilet) -> KararAyrinti? {
+        cekirdekOlcumu.map {
+            Kuyruk.kararAyrintili(id: b.id, kosanlar: g.kosanlar, bekleyenler: g.bekleyenler, ayarlar: ayar, olcum: olcum,
+                                  simdi: an, sonBaslatma: sonBaslatma, cekirdek: $0)
+        }
+    }
+    func karar(_ b: Bilet) -> KararAyrinti { kip == .acik ? (yeniAyrinti(b) ?? ayrinti(b)) : ayrinti(b) }
+    func golgeMetni(_ b: Bilet) -> String? {
+        guard kip == .golge, let y = yeniAyrinti(b) else { return nil }
+        switch y.karar {
+        case .basla(let ac): return "yeni kural olsaydı: şimdi başlardı" + (y.deneme ? " (deneme yerinde)" : ac ? " (aç kalma koruması)" : "")
+        case .bekle(let neden, _): return "yeni kural olsaydı: beklerdi (\(neden))"
+        }
+    }
 
     if json {
         var kokOnbellek: [String: String?] = [:]
@@ -69,6 +90,9 @@ func durum(json: Bool) -> Int32 {
             if let v = b.pay { d["pay"] = v }
             if let v = b.payDurum { d["payDurum"] = v }
             if let v = b.payBos { d["payBos"] = v }
+            if let v = b.cekirdekTahmini { d["cekirdekTahmini"] = v }
+            if let v = b.sureTahmini { d["sureTahmini"] = v }
+            if b.deneme == true { d["deneme"] = KapasiteKurali.denemede(b, simdi: an) }
             if let v = b.gozcuPid { d["gozcuPid"] = Int(v) }
             if let v = b.bekleNeden, b.durum != .kosuyor { d["neden"] = v }
             if let v = b.bekleTuru, b.durum != .kosuyor { d["nedenTuru"] = v }
@@ -89,7 +113,20 @@ func durum(json: Bool) -> Int32 {
         }
         let bekleyenler: [[String: Any]] = g.bekleyenler.map { b in
             var d = sozluk(b)
-            let k = ayrinti(b)
+            let k = karar(b)
+            if kip == .golge, let y = yeniAyrinti(b) {
+                var gd: [String: Any] = [:]
+                switch y.karar {
+                case .basla:
+                    gd["karar"] = "basla"
+                    if y.deneme { gd["deneme"] = true }
+                case .bekle(let neden, _):
+                    gd["karar"] = "bekle"
+                    gd["neden"] = neden
+                    if let t = y.tur { gd["tur"] = t.rawValue }
+                }
+                d["golge"] = gd
+            }
             if case .bekle(let neden, let yer) = k.karar {
                 d["neden"] = neden
                 d["yer"] = yer
@@ -134,6 +171,14 @@ func durum(json: Bool) -> Int32 {
             },
         ]
         if let d = disYuk { cikti["disYuk"] = ["ad": d.ad, "cekirdek": (d.cekirdek * 10).rounded() / 10] }
+        cikti["kapasiteKurali"] = kip.rawValue
+        if let d = defter {
+            func y(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+            var dd: [String: Any] = ["kapasite": y(d.kapasite), "dolu": y(d.dolu), "kuyruk": y(d.kuyruk), "disYuk": y(d.disYuk),
+                                     "rezerv": y(d.rezerv), "bos": y(d.bos), "olculenBos": y(d.olculenBos), "yuk1": y(d.yuk1)]
+            if let k = d.kasma { dd["kasma"] = k }
+            cikti["cekirdekDefteri"] = dd
+        }
         // Kuyruk kilidi uzun tutuluyorsa kimde olduğu (alan yalnız o zaman yazılır).
         if let k = Kuyruk.kilitSahibi(), an - k.zaman >= KilitSahibi.uyariSuresi {
             cikti["kilit"] = ["pid": Int(k.pid), "komut": k.komut, "sure": Int(an - k.zaman), "aciklama": kilitUyarisi ?? ""]
@@ -162,7 +207,19 @@ func durum(json: Bool) -> Int32 {
         print("Kuyruk: " + (kapi.acik ? "yeni iş alıyor (belleğe sığan)" : "yeni iş almıyor, \(kapi.neden)"))
     }
     let sinirlar = ayar.sinirlar.sorted { $0.key < $1.key }.map { "\(Sinif.ad($0.key)) \($0.value)" }.joined(separator: ", ")
-    print("Sınırlar: \(sinirlar), toplam \(ayar.toplam)")
+    if kip == .acik {
+        let tavan = ayar.sinirlar.keys.sorted().map { "\(Sinif.ad($0)) \(ayar.tavan($0))" }.joined(separator: ", ")
+        print("Güvenlik tavanı (yeni kural açık): \(tavan), tarayıcı dışında toplam \(ayar.kapasiteToplam)")
+    } else {
+        print("Sınırlar: \(sinirlar), toplam \(ayar.toplam)")
+    }
+    if let d = defter {
+        var c = "Çekirdek defteri (yeni kural, \(kip == .acik ? "açık" : "gölgede")): kapasite \(Bicim.ondalik(d.kapasite)), "
+            + "dolu \(Bicim.ondalik(d.dolu)) (kuyruk dışı \(Bicim.ondalik(d.disYuk)), kuyruk işleri \(Bicim.ondalik(d.kuyruk))); "
+            + "koşanlar \(Bicim.ondalik(d.rezerv)) tutuyor, yeni işe \(Bicim.ondalik(d.bos)) çekirdek yer var"
+        if let k = d.kasma { c += "; Mac kasıyor: \(k)" }
+        print(c)
+    }
     func satir(_ b: Bilet, _ ek: String, _ alt: String? = nil) {
         print("  \(b.fis)  \(b.id)  [\(Sinif.ad(b.sinif))]  \(b.oturum)  \(ek)\n      \(b.ozet)")
         if let alt { print("      \(alt)") }
@@ -177,6 +234,11 @@ func durum(json: Bool) -> Int32 {
         if let t = b.tepeMB { olcu += ", tepe \(Bicim.mb(t))" }
         if let c = cekirdekSatiri(b, tekBasina: g.kosanlar.count == 1) { olcu += "\n      \(c)" }
         if let p = b.payMetni { olcu += "\n      \(p)" }
+        if b.deneme == true {
+            olcu += KapasiteKurali.denemede(b, simdi: an)
+                ? "\n      deneme yerinde (kısa iş; \(Int(KapasiteKurali.denemeSuresi)) sn'de bitmezse normal iş sayılır)"
+                : "\n      deneme yerinde başladı, \(Int(KapasiteKurali.denemeSuresi)) sn'yi geçti: normal iş sayılıyor"
+        }
         if let k = b.duraklatma {
             olcu += "\n      duraklatıldı (\(k.neden == .elle ? "elle" : "bellek sıkıştı")), \(Bicim.suredir(an - k.baslangic)); `headroom devam \(b.fis)` sürdürür"
         }
@@ -185,7 +247,8 @@ func durum(json: Bool) -> Int32 {
     print("Bekleyen (\(g.bekleyenler.count)):")
     for b in g.bekleyenler {
         var alt = tahmin(b)
-        if case .bekle(let neden, _) = ayrinti(b).karar { alt += "\n      neden: \(neden)" }
+        if case .bekle(let neden, _) = karar(b).karar { alt += "\n      neden: \(neden)" }
+        if let gm = golgeMetni(b) { alt += "\n      \(gm)" }
         satir(b, "\(Bicim.suredir(an - b.olusturma)) bekliyor", alt)
     }
     if !g.rezerveler.isEmpty {

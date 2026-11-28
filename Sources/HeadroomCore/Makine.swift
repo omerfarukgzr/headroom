@@ -161,6 +161,7 @@ public final class Olcer {
         }
         var yuk = [Double](repeating: 0, count: 3)
         if getloadavg(&yuk, 3) >= 1 { m.yuk1 = yuk[0] }
+        if let y = Makine.sahte("SAHTE_YUK") { m.yuk1 = y }
         m.basinc = Makine.sahte("SAHTE_BASINC").map { Int($0) } ?? Int(Olcer.sayi32("kern.memorystatus_vm_pressure_level") ?? 0)
         if let vm {
             let a = ayar ?? Ayarlar.oku()

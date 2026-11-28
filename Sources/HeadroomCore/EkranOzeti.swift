@@ -168,6 +168,8 @@ public enum BeklemeCumlesi {
             return "Bellek zorlanıyor, \(istek) gerekiyor; şimdilik en çok \(Bicim.ekran(mb: g.zorlanmaSinirMB)) isteyen iş başlıyor"
         case .olculuyor: return "Bellek ölçülüyor, birazdan başlar"
         case .islemci: return "İşlemci dolu (%\(Int(g.islemciYuzde.rounded()))), boşalınca başlar"
+        case .cekirdek: return "Mac'in çekirdekleri dolu, yer açılınca başlar"
+        case .kasma: return "Mac kasıyor, işler sıra bekliyor; rahatlayınca başlar"
         case .ayniIs: return "Aynı iş zaten koşuyor, o bitince başlar"
         case .onay: return "Onay bekliyor: \(istek) istiyor, bu Mac'te \(Bicim.ekran(mb: g.odaMB)) yer var"
         case .soguma:
@@ -185,7 +187,7 @@ public enum BeklemeCumlesi {
         case .basinc, .sikisma: return "Bellek sakinleşsin diye bekliyor"
         case .zorlaniyor, .zorlanmaBuyuk: return "Bellek zorlanıyor, sırada"
         case .olculuyor: return "Ölçülüyor"
-        case .islemci: return "İşlemci bekliyor"
+        case .islemci, .cekirdek, .kasma: return "İşlemci bekliyor"
         case .ayniIs: return "Aynı işin bitmesini bekliyor"
         case .soguma: return "Bekletiliyor"
         case .onay: return "Onay bekliyor"

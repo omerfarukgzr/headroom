@@ -163,6 +163,13 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     /// Ölçerek karar planı, Faz 2: başka iş koşarken başlayan Go işine çekirdek payı verilir (`PayKurali`). Kapalıyken
     /// hook pay dosyasını okutmaz, `headroom al` yazmaz (eski davranış).
     public var cekirdekPayi = true
+    /// Ölçerek karar planı, Faz 3: çekirdek kapasitesine göre karar (`KapasiteKipi`). Gölgede karar eski kuralla verilir,
+    /// yeni kural yalnız günlüğe ve `hr durum`'a yazar. `kapali` eski davranışın tamamıdır.
+    public var kapasiteKurali: KapasiteKipi = .golge
+    /// Yeni kuralda sabit sayı yalnız güvenlik tavanıdır: sınıf başına (verilmeyen sınıf `sinirlar`'dan) ve tarayıcı
+    /// dışındaki işlerin toplamı. Tarayıcı işleri toplama girmez, kendi havuzları (`sinirlar["tarayici"]`) kalır.
+    public var kapasiteTavani: [String: Int] = ["agir": 5]
+    public var kapasiteToplam = 6
     /// Ayar dosyasının biçimi. 1: sürüm alanı yok, tek kademeli kapı. 2: iki kademeli kapı.
     public var surum = Ayarlar.guncelSurum
     public static let guncelSurum = 2
@@ -219,6 +226,10 @@ public struct Ayarlar: Codable, Equatable, Sendable {
         kacakDurdur = try c.decodeIfPresent(Bool.self, forKey: .kacakDurdur) ?? v.kacakDurdur
         kacakSiniri = try c.decodeIfPresent(Int.self, forKey: .kacakSiniri) ?? v.kacakSiniri
         cekirdekPayi = try c.decodeIfPresent(Bool.self, forKey: .cekirdekPayi) ?? v.cekirdekPayi
+        // Bilinmeyen kip (daha yeni sürüm) bütün ayarları bozmasın: gölgeye düşer.
+        kapasiteKurali = (try? c.decodeIfPresent(KapasiteKipi.self, forKey: .kapasiteKurali)) ?? v.kapasiteKurali
+        kapasiteTavani = v.kapasiteTavani.merging(try c.decodeIfPresent([String: Int].self, forKey: .kapasiteTavani) ?? [:]) { $1 }
+        kapasiteToplam = try c.decodeIfPresent(Int.self, forKey: .kapasiteToplam) ?? v.kapasiteToplam
         let dosyaSurumu = try c.decodeIfPresent(Int.self, forKey: .surum) ?? 1
         if dosyaSurumu < 2 { surum1den2ye() }
         surum = Ayarlar.guncelSurum
@@ -250,6 +261,9 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     }
 
     public func sinir(_ sinif: String) -> Int { max(1, sinirlar[sinif] ?? 1) }
+
+    /// Yeni kuralda sınıfın güvenlik tavanı.
+    public func tavan(_ sinif: String) -> Int { max(1, kapasiteTavani[sinif] ?? sinir(sinif)) }
 
     /// Geçmişi olmayan işin tahmini (MB).
     public func sinifTahmini(_ sinif: String) -> Int { max(64, sinifBellek[sinif] ?? sinifBellek["agir"] ?? 2048) }

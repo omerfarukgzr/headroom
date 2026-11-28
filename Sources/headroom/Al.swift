@@ -21,7 +21,8 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         kuyruk.yaz(b)
     }
     // Tahmin (geçmiş dosyası, git kökü) ve oturum adı (süreç ataları) kilit dışında bir kez hesaplanır.
-    var hazirlik: (tahmin: Tahmin, anahtar: String, isAdi: String?, proje: String, gecmisTepe: Double?)?
+    var hazirlik: (tahmin: Tahmin, anahtar: String, isAdi: String?, proje: String, gecmisTepe: Double?,
+                   kapasite: (cekirdek: Double?, sure: Int?))?
     var oturumKaydi = OturumKaydi()
     if let b = kuyruk.bul(id) {
         let ayar = Ayarlar.oku()
@@ -33,7 +34,7 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         hazirlik = (Tahminci.tahmin(komut: b.komut, sinif: b.sinif, ayar: ayar, gecmis: gecmis),
                     anahtar, isAdi,
                     Siniflandirici.projeAdi(kok: Projeler.depoKoku(klasor, onbellek: &onbellek), klasor: klasor),
-                    PayKurali.gecmisTepe(gecmis))
+                    PayKurali.gecmisTepe(gecmis), KapasiteKurali.tahmin(gecmis))
         oturumKaydi = OturumBasligi.bul(pid: sahip, transcript: b.transcript)
     }
     let oturumAdi = Oturumlar.sahibi(sahip)?.ad
@@ -49,6 +50,13 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
     var oncekiAn = basla
     var takildiYazildi = false
     func dagilim() -> [String: Int] { nedenSn.mapValues { Int($0.rounded()) }.filter { $0.value > 0 } }
+    // Faz 3 gölge kip: yeni kuralın son kararı (değişince günlüğe "golge" yazılır) ve ilk "başlardı" anı.
+    // Kuyruk dışı en büyük yük 10 turda bir süreç taramasıyla bulunur (yalnız neden metni için).
+    var sonGolge: String?
+    var golgeIlkBasla: Double?
+    var disOnceki: (surecler: [Int32: Surec], zaman: Double)?
+    var disEnBuyuk: DisYuk?
+    var sonKosanlar: [Bilet] = []
     while true {
         let ayar = Ayarlar.oku()
         let an = simdi()
@@ -62,6 +70,16 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         }
         let makine = olcer.oku(ayar: ayar)
         let olcum = makine.kabulOlcumu
+        let kip = ayar.kapasiteKurali
+        if kip != .kapali, tur <= 1 || tur % 10 == 0 {
+            let hepsi = Surecler.hepsi()
+            if let o = disOnceki {
+                disEnBuyuk = KuyrukDisi.enBuyukYuk(onceki: o.surecler, simdiki: hepsi, gecen: an - o.zaman,
+                                                   kosanlar: sonKosanlar, oturumlar: Oturumlar.oku())
+            }
+            disOnceki = (hepsi, an)
+        }
+        let cekirdekOlcumu = kip == .kapali ? nil : CekirdekOlcumu(makine: makine, disEnBuyuk: disEnBuyuk)
         let sonuc: Tur = kuyruk.kilitli {
             kuyruk.temizle(simdi: an, ayarlar: ayar)
             if kuyruk.iptalEdildiMi(id, temizle: true) { return .iptal }
@@ -78,6 +96,8 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 if let h = hazirlik {
                     if b.isAdi == nil { b.isAdi = h.isAdi }
                     if b.proje == nil { b.proje = h.proje }
+                    if b.cekirdekTahmini == nil { b.cekirdekTahmini = h.kapasite.cekirdek }
+                    if b.sureTahmini == nil { b.sureTahmini = h.kapasite.sure }
                 }
                 if b.no == nil { b.no = kuyruk.yeniNumara(b.sinif) }
                 // Kısa oturum adı; alt ajan türü ayrı alanda (`ajan`), başlık `oturumBasligi`'nda.
@@ -97,8 +117,18 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 kuyruk.yaz(b)
             }
             let g = kuyruk.gorunum()
-            let k = Kuyruk.kararAyrintili(id: id, kosanlar: g.kosanlar, bekleyenler: g.bekleyenler, ayarlar: ayar,
-                                          olcum: olcum, simdi: an, sonBaslatma: kuyruk.sonBaslatma())
+            sonKosanlar = g.kosanlar
+            let sonBas = kuyruk.sonBaslatma()
+            // Yeni kural (Faz 3): açıkken kararı o verir; gölgedeyken yalnız günlüğe yazılır.
+            let yeniKarar = cekirdekOlcumu.map {
+                Kuyruk.kararAyrintili(id: id, kosanlar: g.kosanlar, bekleyenler: g.bekleyenler, ayarlar: ayar, olcum: olcum,
+                                      simdi: an, sonBaslatma: sonBas, cekirdek: $0)
+            }
+            let k = kip == .acik && yeniKarar != nil ? yeniKarar!
+                : Kuyruk.kararAyrintili(id: id, kosanlar: g.kosanlar, bekleyenler: g.bekleyenler, ayarlar: ayar,
+                                        olcum: olcum, simdi: an, sonBaslatma: sonBas)
+            let golge = kip == .golge ? yeniKarar : nil
+            if let y = golge, case .basla = y.karar, golgeIlkBasla == nil { golgeIlkBasla = an }
             switch k.karar {
             case .basla(let acKalma):
                 b.durum = .kosuyor
@@ -111,6 +141,7 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                 b.baslama = an
                 b.sonGorulme = an
                 b.butceMB = k.bellek.butceMB
+                if k.deneme { b.deneme = true }
                 let payKarari = payVer(&b, ayar: ayar, makine: makine, kosanlar: g.kosanlar.filter { $0.id != b.id },
                                        gecmisTepe: hazirlik?.gecmisTepe)
                 kuyruk.yaz(b)
@@ -127,6 +158,14 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                     }
                     if let v = p.pay { ek["pay"] = v }
                 }
+                if kip == .acik, let d = k.defter {
+                    ek["kapasiteKurali"] = "acik"
+                    if k.deneme { ek["deneme"] = true }
+                    for (a, v) in d.gunluk { ek[a] = v }
+                }
+                if let y = golge {
+                    for (a, v) in golgeAlanlari(y, ilk: golgeIlkBasla) { ek[a] = v }
+                }
                 kuyruk.gunlukYaz(olay: "basladi", bilet: b, simdi: an, ek: ek)
                 let buyuk = k.istekMB > k.bellek.butceMB
                     ? "iş \(Bicim.mb(k.istekMB)) istiyor, bütçe \(Bicim.mb(k.bellek.butceMB)); kuyrukta başka iş olmadığı için tek başına başlıyor"
@@ -139,12 +178,25 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
                     kuyruk.yaz(b)
                 }
                 let turAdi = k.tur?.rawValue ?? "bilinmiyor"
-                let durum: [String: Any] = [
+                var durum: [String: Any] = [
                     "tur": turAdi, "neden": neden, "yer": yer, "kosan": g.kosanlar.count, "bekleyen": g.bekleyenler.count,
                     "kademe": olcum.sikisma.baski(basinc: olcum.basinc).rawValue, "odaMB": olcum.odaMB,
                     "istekMB": k.istekMB, "butceMB": k.bellek.butceMB, "bosMB": k.bellek.bosMB,
                     "beklenen": Int(an - b.olusturma),
                 ]
+                if kip == .acik, let d = k.defter { for (a, v) in d.gunluk { durum[a] = v } }
+                if let y = golge {
+                    let anahtar = golgeAnahtari(y)
+                    for (a, v) in golgeAlanlari(y, ilk: golgeIlkBasla) where a != "golgeIlk" { durum[a] = v }
+                    if anahtar != sonGolge {
+                        // Yeni kuralın kararı değişti: "yeni kural: başlardı/beklerdi (+neden)".
+                        var e: [String: Any] = ["eskiTur": turAdi, "eskiNeden": neden, "beklenen": Int(an - b.olusturma),
+                                                "kosan": g.kosanlar.count, "bekleyen": g.bekleyenler.count]
+                        for (a, v) in golgeAlanlari(y, ilk: nil) { e[a] = v }
+                        kuyruk.gunlukYaz(olay: "golge", bilet: b, simdi: an, ek: e)
+                        sonGolge = anahtar
+                    }
+                }
                 if turAdi != sonTur {
                     kuyruk.gunlukYaz(olay: "bekliyor", bilet: b, simdi: an, ek: durum)
                     sonTur = turAdi
@@ -174,6 +226,9 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
             }
             if let buyuk { hata("headroom: \(buyuk).") }
             if let p = kuyruk.bul(id)?.payMetni, p != "kendi payı" { hata("headroom: \(p).") }
+            if kuyruk.bul(id)?.deneme == true {
+                hata("headroom: kısa iş, deneme yerinde başlıyor; \(Int(KapasiteKurali.denemeSuresi)) sn'de bitmezse normal iş sayılır.")
+            }
             return 0
         case .yok:
             // Bilet kaybolduysa (süresi doldu, dosya silindi) işi engellemeyiz.
@@ -220,6 +275,33 @@ func al(id: String, bekle: Int, sahip: Int32) -> Int32 {
         tur += 1
         usleep(1_000_000)
     }
+}
+
+/// Faz 3 gölge kip: yeni kuralın kararının kısa anahtarı (değişince günlüğe yazılır).
+func golgeAnahtari(_ y: KararAyrinti) -> String {
+    switch y.karar {
+    case .basla: return y.deneme ? "basla-deneme" : "basla"
+    case .bekle: return "bekle-" + (y.tur?.rawValue ?? "?")
+    }
+}
+
+/// Günlükte yeni kuralın kararı: `golge` (basla | bekle), `golgeMetin` ("yeni kural: başlardı/beklerdi (…)"), `golgeTur`,
+/// `golgeDeneme`, `golgeIlk` (yeni kuralın bu işi ilk "başlatırdım" dediği an) ve çekirdek defteri.
+func golgeAlanlari(_ y: KararAyrinti, ilk: Double?) -> [String: Any] {
+    var e: [String: Any] = [:]
+    switch y.karar {
+    case .basla(let ac):
+        e["golge"] = "basla"
+        e["golgeMetin"] = "yeni kural: başlardı" + (y.deneme ? " (deneme yerinde)" : ac ? " (aç kalma koruması)" : "")
+        if y.deneme { e["golgeDeneme"] = true }
+    case .bekle(let neden, _):
+        e["golge"] = "bekle"
+        e["golgeMetin"] = "yeni kural: beklerdi (\(neden))"
+        e["golgeTur"] = y.tur?.rawValue ?? "?"
+    }
+    if let i = ilk { e["golgeIlk"] = Int(i) }
+    if let d = y.defter { for (a, v) in d.gunluk { e[a] = v } }
+    return e
 }
 
 /// Faz 2: başlayan işe çekirdek payı. Yalnız Go (`go test/build/vet`) ve ayar açıkken; komut ya da ortam kendi

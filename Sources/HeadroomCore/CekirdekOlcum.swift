@@ -200,6 +200,13 @@ public extension Bicim {
         return (f.string(from: NSNumber(value: c)) ?? String(format: "%.1f", c)) + " çekirdek"
     }
 
+    /// Sayıya iyelik eki: "7,5" → "'i", "7,6" → "'sı", "2,0" → "'ı" (son okunan rakama göre).
+    static func iyelik(_ sayi: String) -> String {
+        guard let r = sayi.last(where: \.isNumber) else { return "'i" }
+        return ["0": "'ı", "1": "'i", "2": "'si", "3": "'ü", "4": "'ü", "5": "'i", "6": "'sı", "7": "'si", "8": "'i",
+                "9": "'u"][r] ?? "'i"
+    }
+
     /// "3,2".
     static func ondalik(_ c: Double) -> String {
         let f = NumberFormatter()

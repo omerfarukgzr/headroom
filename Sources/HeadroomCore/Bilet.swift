@@ -127,6 +127,14 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     public var payDurum: String?
     public var payBos: Double?
 
+    // Ölçerek karar planı, Faz 3: kapasite kuralı.
+    /// Geçmişten işin çekirdek tahmini (son koşuların en büyük ortalaması) ve en uzun süresi (sn); `headroom al` ilk turda
+    /// doldurur. Geçmiş yoksa nil (sınıf varsayılanı, deneme yerine aday).
+    public var cekirdekTahmini: Double?
+    public var sureTahmini: Int?
+    /// Yeni kural (açık kipte) işi deneme yerinde başlattı; `KapasiteKurali.denemeSuresi` dolunca normal iş sayılır.
+    public var deneme: Bool?
+
     public var fis: String { Sinif.harf(sinif) + (no.map(String.init) ?? "?") }
 
     public var duraklatildi: Bool { duraklatma != nil }

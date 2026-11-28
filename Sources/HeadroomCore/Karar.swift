@@ -55,6 +55,10 @@ public enum BeklemeTuru: String, Codable, Sendable {
     case soguma
     /// Çok büyük iş (`Ayarlar.cokBuyuk`): kullanıcının onayını bekliyor, kendiliğinden başlamaz.
     case onay
+    /// Yeni kural (Faz 3): Mac'te bu işin çekirdeğine yer yok.
+    case cekirdek
+    /// Yeni kural (Faz 3): koşan işler çekirdek sırası bekliyor ya da yük ortalaması çok yüksek.
+    case kasma
 }
 
 public struct KararAyrinti: Equatable, Sendable {
@@ -64,6 +68,10 @@ public struct KararAyrinti: Equatable, Sendable {
     public var bellek: BellekDurumu
     /// Bu işin tahmini (MB).
     public var istekMB: Int
+    /// Yeni kural işi deneme yerinde başlatıyor.
+    public var deneme = false
+    /// Yeni kuralla karar verildiyse çekirdek defteri.
+    public var defter: CekirdekDefteri? = nil
 }
 
 extension Kuyruk {
@@ -82,11 +90,19 @@ extension Kuyruk {
     /// - Çok büyük iş (`Ayarlar.cokBuyuk`, kuyruk boşken kalacak odaya göre) kullanıcı onaylamadıkça başlamaz;
     ///   onaylanınca bütçeden büyük iş kuralıyla (tek başına, sıkışma yokken) başlar. Bu üç nedenle bekleyen iş
     ///   arkasındakilerin önünü kesmez.
+    ///
+    /// `cekirdek` verilirse yeni kural (Faz 3, `KapasiteKurali`): sayı sınırı yalnız güvenlik tavanıdır (`Ayarlar.tavan`,
+    /// tarayıcı işleri toplama girmez); işlemci kapısının yerine çekirdek defteri bakar: işin çekirdek isteği defterdeki
+    /// boş yere sığmalı ve koşan işler kasmamalı. Kuyrukta iş koşmuyorken istek kapasitenin yarısıyla sınırlanır (büyük iş
+    /// tek başına başlayabilsin). Kısa ya da geçmişi bilinmeyen iş, tavan dolu ya da defter yetmiyorken ölçülen boş çekirdek
+    /// varsa tek bir deneme yerinde başlar. Bellek kuralları, aç kalma koruması ve öbür nedenler aynıdır.
     public static func kararAyrintili(id: String, kosanlar: [Bilet], bekleyenler: [Bilet], ayarlar a: Ayarlar,
-                                      olcum: KabulOlcumu, simdi: Double, sonBaslatma: Double) -> KararAyrinti {
+                                      olcum: KabulOlcumu, simdi: Double, sonBaslatma: Double,
+                                      cekirdek: CekirdekOlcumu? = nil) -> KararAyrinti {
         let bd = BellekDurumu.hesapla(kosanlar: kosanlar, ayar: a, olcum: olcum)
+        let defter = cekirdek.map { CekirdekDefteri.hesapla(kosanlar: kosanlar, olcum: $0, simdi: simdi) }
         guard let idx = bekleyenler.firstIndex(where: { $0.id == id }) else {
-            return KararAyrinti(karar: .basla(acKalma: false), tur: nil, bellek: bd, istekMB: 0)
+            return KararAyrinti(karar: .basla(acKalma: false), tur: nil, bellek: bd, istekMB: 0, defter: defter)
         }
         var kosanIsler: [String: Bilet] = [:]
         for k in kosanlar where kosanIsler[k.isAnahtari] == nil { kosanIsler[k.isAnahtari] = k }
@@ -104,16 +120,29 @@ extension Kuyruk {
         let yer = idx + 1
         let istek = ben.tahmin(a)
         func bekle(_ tur: BeklemeTuru, _ neden: String) -> KararAyrinti {
-            KararAyrinti(karar: .bekle(neden: neden, yer: yer), tur: tur, bellek: bd, istekMB: istek)
+            KararAyrinti(karar: .bekle(neden: neden, yer: yer), tur: tur, bellek: bd, istekMB: istek, defter: defter)
         }
-        func basla(_ acKalma: Bool) -> KararAyrinti {
-            KararAyrinti(karar: .basla(acKalma: acKalma), tur: nil, bellek: bd, istekMB: istek)
+        func basla(_ acKalma: Bool, deneme: Bool = false) -> KararAyrinti {
+            KararAyrinti(karar: .basla(acKalma: acKalma), tur: nil, bellek: bd, istekMB: istek, deneme: deneme, defter: defter)
         }
 
+        // Yeni kuralda deneme yerindeki iş süresi dolana kadar sayılmaz, tarayıcı işleri toplama girmez.
+        let sayilan = defter == nil ? kosanlar : kosanlar.filter { !KapasiteKurali.denemede($0, simdi: simdi) }
         var say: [String: Int] = [:]
-        for k in kosanlar { say[k.sinif, default: 0] += 1 }
+        for k in sayilan { say[k.sinif, default: 0] += 1 }
         let toplam = kosanlar.count
-        func yerVar(_ b: Bilet) -> Bool { toplam < a.toplam && say[b.sinif, default: 0] < a.sinir(b.sinif) }
+        let sayiToplam = sayilan.filter { $0.sinif != "tarayici" }.count
+        func yerVar(_ b: Bilet) -> Bool {
+            guard defter != nil else { return toplam < a.toplam && say[b.sinif, default: 0] < a.sinir(b.sinif) }
+            let sinifta = say[b.sinif, default: 0] < a.tavan(b.sinif)
+            return b.sinif == "tarayici" ? sinifta : sinifta && sayiToplam < a.kapasiteToplam
+        }
+        /// Yeni kural: işin çekirdek isteği defterdeki boş yere sığıyor mu (eski kuralda hep evet).
+        func cekirdekSigar(_ b: Bilet) -> Bool {
+            guard let d = defter else { return true }
+            let ist = toplam == 0 ? min(b.cekirdekIstegi, d.kapasite / 2) : b.cekirdekIstegi
+            return ist <= d.bos + 1e-9
+        }
         func sigar(_ b: Bilet) -> Bool {
             let t = b.tahmin(a)
             return t <= bd.bosMB || (t > bd.butceMB && toplam == 0)
@@ -125,6 +154,10 @@ extension Kuyruk {
         var makineNeden: String? {
             if olcum.basinc >= 4 { return "çekirdeğin bellek basıncı kritik seviyede" }
             if olcum.sikisma.sikisiyor { return olcum.sikisma.aciklama(a, simdi: simdi) }
+            if let d = defter {
+                if let k = d.kasma { return "Mac kasıyor: \(k)" }
+                return cekirdekSigar(ben) ? nil : d.doluNedeni(istek: ben.cekirdekIstegi)
+            }
             if islemciDolu { return islemciNeden }
             return nil
         }
@@ -144,10 +177,11 @@ extension Kuyruk {
                 + "var, iş bu makineye sığmıyor; böyle iş kendiliğinden başlamaz, kullanıcı Headroom'dan \"Başlat\" derse "
                 + "ya da `headroom baslat \(ben.fis)` koşarsa kuyrukta başka iş koşmuyorken tek başına başlar")
         }
-        if toplam >= a.toplam {
+        // Yeni kuralda tavan dolu olsa da deneme yeri olabilir: karar bellek kurallarından sonra verilir.
+        if defter == nil, toplam >= a.toplam {
             return bekle(.toplamDolu, "aynı anda en çok \(a.toplam) iş koşuyor, hepsi dolu")
         }
-        if !yerVar(ben) {
+        if defter == nil, !yerVar(ben) {
             return bekle(.sinifDolu, "\(Sinif.ad(ben.sinif)) sınırı dolu (\(a.sinir(ben.sinif)))")
         }
         if zorlaniyor {
@@ -170,9 +204,9 @@ extension Kuyruk {
             return bekle(.buyukIsOnde, "önündeki \(buyuk.fis) \(Bicim.mb(buyuk.tahmin(a))) istiyor ve \(Bicim.sure(simdi - buyuk.olusturma)) bekliyor; "
                 + "ona yer açılsın diye arkasındaki işler başlamıyor")
         }
-        if bekleyenler[..<idx].contains(where: { !engelli($0) && yerVar($0) && sigar($0) }) {
+        if bekleyenler[..<idx].contains(where: { !engelli($0) && yerVar($0) && sigar($0) && cekirdekSigar($0) }) {
             // Öndeki iş de makine yüzünden bekliyorsa asıl neden odur.
-            return bekle(.onundeki, makineNeden.map { "makine dolu: \($0)" } ?? "önündeki iş başlıyor")
+            return bekle(.onundeki, makineNeden.map { defter == nil ? "makine dolu: \($0)" : $0 } ?? "önündeki iş başlıyor")
         }
         if simdi - sonBaslatma < Double(a.aralik) {
             return bekle(.aralik, "az önce başka bir iş başladı")
@@ -196,6 +230,25 @@ extension Kuyruk {
             return bekle(.bellek, "\(Bicim.mb(istek)) istiyor\(gerekce), \(Bicim.mb(bd.bosMB)) yer var "
                 + "(bütçe \(Bicim.mb(bd.butceMB)), koşan \(toplam) iş \(Bicim.mb(bd.rezervMB)) tutuyor)")
         }
+        if let d = defter {
+            let yerYok = !yerVar(ben)
+            let sigmaz = !cekirdekSigar(ben)
+            guard yerYok || sigmaz || d.kasma != nil else { return basla(false) }
+            // Deneme yeri: kısa ya da geçmişi bilinmeyen iş, Mac kasmıyorsa ve ölçüme göre boş çekirdek varsa.
+            if d.kasma == nil, KapasiteKurali.denemeAdayi(ben), d.olculenBos >= KapasiteKurali.denemeBosEnAz,
+               !kosanlar.contains(where: { KapasiteKurali.denemede($0, simdi: simdi) }) {
+                return basla(false, deneme: true)
+            }
+            if yerYok {
+                if ben.sinif != "tarayici", sayiToplam >= a.kapasiteToplam {
+                    return bekle(.toplamDolu, "güvenlik tavanı dolu: tarayıcı dışında aynı anda en çok \(a.kapasiteToplam) iş koşuyor")
+                }
+                return bekle(.sinifDolu, "\(Sinif.ad(ben.sinif)) güvenlik tavanı dolu (\(a.tavan(ben.sinif)))")
+            }
+            if toplam == 0, simdi - ben.olusturma >= Double(a.acKalma) { return basla(true) }
+            if let k = d.kasma { return bekle(.kasma, "Mac kasıyor: \(k)") }
+            return bekle(.cekirdek, d.doluNedeni(istek: ben.cekirdekIstegi))
+        }
         if islemciDolu {
             if toplam == 0, simdi - ben.olusturma >= Double(a.acKalma) { return basla(true) }
             return bekle(.islemci, "makine dolu: \(islemciNeden)")
@@ -204,9 +257,9 @@ extension Kuyruk {
     }
 
     public static func karar(id: String, kosanlar: [Bilet], bekleyenler: [Bilet], ayarlar: Ayarlar, olcum: KabulOlcumu,
-                             simdi: Double, sonBaslatma: Double) -> Karar {
+                             simdi: Double, sonBaslatma: Double, cekirdek: CekirdekOlcumu? = nil) -> Karar {
         kararAyrintili(id: id, kosanlar: kosanlar, bekleyenler: bekleyenler, ayarlar: ayarlar, olcum: olcum,
-                       simdi: simdi, sonBaslatma: sonBaslatma).karar
+                       simdi: simdi, sonBaslatma: sonBaslatma, cekirdek: cekirdek).karar
     }
 
     /// Eski çağrı biçimi (bellek bütçesi bilinmez, yalnız makine kapısı). Uygulama yeni biçime geçene kadar durur.

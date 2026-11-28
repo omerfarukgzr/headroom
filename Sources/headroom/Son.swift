@@ -81,9 +81,9 @@ func kos(_ argumanlar: [String]) -> Int32 {
     surec.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     surec.arguments = kalan
     // Faz 2: çekirdek payı (hook yolunda pay dosyası `source` edilir; burada ortam doğrudan verilir).
-    if let p = kuyruk.bul(bilet.id)?.pay {
+    if let p = kuyruk.bul(bilet.id)?.pay, let arac = PayAraci.bul(bilet.komut) {
         let mevcut = ProcessInfo.processInfo.environment
-        surec.environment = mevcut.merging(GoPayi.ortam(pay: p, mevcut: mevcut)) { $1 }
+        surec.environment = mevcut.merging(arac.ortam(pay: p, mevcut: mevcut)) { $1 }
     }
     do { try surec.run() } catch {
         hata("headroom: komut başlatılamadı: \(error.localizedDescription)")

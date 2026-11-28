@@ -125,6 +125,128 @@ public enum GoPayi {
     }
 }
 
+/// Vitest'e pay: `VITEST_MAX_WORKERS` (aynı anda koşan test dosyası, her biri bir worker). Bu Mac'teki sürümde (5.1.x;
+/// 28 Kas 2026 scratch projesinde ölçüldü: 8 dosya, paysız en çok 7 aynı anda, `VITEST_MAX_WORKERS=2` ile 2) ortam
+/// değişkeni okunur. Komut metnine dokunulmaz.
+///
+/// Dikkat: vitest bu değişkeni ayarlar çözüldükten SONRA uygular, projenin `fileParallelism: false` ya da `maxWorkers`
+/// ayarını da ezer (ölçüldü: `fileParallelism: false` ile 1 olan eşzamanlılık değişkenle 3 oldu). Paralelliği bilerek
+/// kısan projede (ortak test veritabanı) pay testleri bozabilir. Bu yüzden işin klasöründeki vitest ayar dosyasında
+/// (vitest yalnız kökte arar: `vitest.config.*`, yoksa `vite.config.*`) paralellikle ilgili bir ayar varsa, dosya ya da
+/// göreli içe aldığı dosyalar okunamıyorsa ya da çok projeli ayar varsa "kendi payı" sayılır ve dokunulmaz.
+public enum VitestPayi {
+    static let komutDeseni = Siniflandirici.onEk + Siniflandirici.yolOnu + #"vitest(?![\w.-])"#
+    /// Komutta kendi paralellik ayarı ya da ayar dosyasını/kökü değiştiren bayrak.
+    static let kendiDesenleri = [
+        #"(?:^|\s)--(?:max-?workers|min-?workers|maxWorkers|minWorkers|pool|pool-?options|poolOptions|threads|no-threads|single-?thread|singleThread|single-?fork|singleFork|file-?parallelism|fileParallelism|no-file-parallelism|no-fileParallelism)\b"#,
+        #"(?:^|\s)--(?:config|root|dir|project|workspace)\b"#,
+        #"(?:^|\s)-[cr](?:\s|=)"#,
+        #"(?:^|[\s;&|(])(?:export\s+)?VITEST_MAX_WORKERS="#,
+    ]
+    /// Ayar dosyasında paralelliği belirleyen anahtarlar ve çok projeli ayar.
+    static let ayarDesenleri = #"\b(?:maxWorkers|minWorkers|fileParallelism|singleFork|singleThread|maxThreads|minThreads|maxForks|minForks|poolOptions|pool|projects|workspace)\s*:"#
+    public static let ayarAdlari = ["vitest.config", "vite.config"].flatMap { a in [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"].map { a + $0 } }
+
+    public static func vitestKomutuMu(_ komut: String) -> Bool {
+        Siniflandirici.tutar(Siniflandirici.sadeKabuk(komut), komutDeseni)
+    }
+
+    /// Komut ya da ortam paralelliği kendisi belirliyor mu?
+    public static func kendiPayi(komut: String, ortam: [String: String]) -> Bool {
+        if let v = ortam["VITEST_MAX_WORKERS"], !v.isEmpty { return true }
+        let tara = Siniflandirici.sadeKabuk(komut)
+        return kendiDesenleri.contains { Siniflandirici.tutar(tara, $0) }
+    }
+
+    /// Klasördeki vitest ayarı paralelliği kendisi belirliyor mu (ya da bilinemiyor mu)? Ayar dosyası yoksa false.
+    /// `oku` testte sahte dosya sistemi verir.
+    public static func ayarKendiPayi(klasor: String, oku: (String) -> String?? = VitestPayi.dosyaOku) -> Bool {
+        for ad in ayarAdlari {
+            let yol = (klasor as NSString).appendingPathComponent(ad)
+            guard let var_ = oku(yol) else { continue }
+            guard let metin = var_ else { return true }
+            return metinKendiPayi(metin, klasor: (yol as NSString).deletingLastPathComponent, oku: oku, derinlik: 0)
+        }
+        return false
+    }
+
+    static func metinKendiPayi(_ metin: String, klasor: String, oku: (String) -> String??, derinlik: Int) -> Bool {
+        if metin.range(of: ayarDesenleri, options: .regularExpression) != nil { return true }
+        // Göreli içe alınan dosyalar (ortak ayar): bir kat bakılır; daha derini ya da okunamayanı bilinmiyor sayılır.
+        guard let re = try? NSRegularExpression(pattern: #"(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)['"](\.{1,2}/[^'"]+)['"]"#) else { return true }
+        let ns = metin as NSString
+        for m in re.matches(in: metin, range: NSRange(location: 0, length: ns.length)) {
+            if derinlik >= 1 { return true }
+            let goreli = ns.substring(with: m.range(at: 1))
+            let taban = ((klasor as NSString).appendingPathComponent(goreli) as NSString).standardizingPath
+            let adaylar = [taban] + [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", "/index.ts", "/index.js"].map { taban + $0 }
+            var bulunan: String??
+            for a in adaylar { if let v = oku(a) { bulunan = v; break } }
+            guard let icerik = bulunan, let m2 = icerik else { return true }
+            if metinKendiPayi(m2, klasor: (taban as NSString).deletingLastPathComponent, oku: oku, derinlik: derinlik + 1) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Dosya yoksa nil; var ama okunamıyorsa .some(nil); okunduysa içeriği.
+    public static func dosyaOku(_ yol: String) -> String?? {
+        var klasor: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: yol, isDirectory: &klasor), !klasor.boolValue else { return nil }
+        return .some(try? String(contentsOfFile: yol, encoding: .utf8))
+    }
+
+    public static func ortam(pay: Int) -> [String: String] {
+        ["VITEST_MAX_WORKERS": String(max(1, pay)), "HEADROOM_PAY": String(pay)]
+    }
+
+    public static func ortamDosyasi(pay: Int) -> String {
+        """
+        # headroom çekirdek payı: \(pay) vitest worker
+        export VITEST_MAX_WORKERS=\(max(1, pay))
+        export HEADROOM_PAY=\(pay)
+
+        """
+    }
+}
+
+/// Pay verilebilen araçlar. Komut önce Go, sonra vitest diye tanınır.
+public enum PayAraci: String, Sendable {
+    case go, vitest
+
+    public static func bul(_ komut: String) -> PayAraci? {
+        if GoPayi.goKomutuMu(komut) { return .go }
+        if VitestPayi.vitestKomutuMu(komut) { return .vitest }
+        return nil
+    }
+
+    /// Komut, ortam ya da (vitest) projenin ayarı paralelliği kendisi belirliyor mu?
+    public func kendiPayi(komut: String, ortam: [String: String], cwd: String) -> Bool {
+        switch self {
+        case .go: return GoPayi.kendiPayi(komut: komut, ortam: ortam)
+        case .vitest:
+            if VitestPayi.kendiPayi(komut: komut, ortam: ortam) { return true }
+            let klasor = Siniflandirici.calismaKlasoru(tara: Siniflandirici.sadeKabuk(komut), cwd: cwd)
+            return VitestPayi.ayarKendiPayi(klasor: klasor)
+        }
+    }
+
+    public func ortam(pay: Int, mevcut: [String: String]) -> [String: String] {
+        switch self {
+        case .go: return GoPayi.ortam(pay: pay, mevcut: mevcut)
+        case .vitest: return VitestPayi.ortam(pay: pay)
+        }
+    }
+
+    public func ortamDosyasi(pay: Int) -> String {
+        switch self {
+        case .go: return GoPayi.ortamDosyasi(pay: pay)
+        case .vitest: return VitestPayi.ortamDosyasi(pay: pay)
+        }
+    }
+}
+
 /// Bilet başına pay dosyası: `<kök>/pay/<bilet>.sh`. `headroom al` slot verince yazar, bilet silinince silinir.
 public enum PayDosyasi {
     public static func yol(_ id: String) -> URL { Yollar.paylar.appendingPathComponent("\(id).sh") }

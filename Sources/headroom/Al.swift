@@ -304,13 +304,13 @@ func golgeAlanlari(_ y: KararAyrinti, ilk: Double?) -> [String: Any] {
     return e
 }
 
-/// Faz 2: başlayan işe çekirdek payı. Yalnız Go (`go test/build/vet`) ve ayar açıkken; komut ya da ortam kendi
+/// Faz 2: başlayan işe çekirdek payı. Yalnız Go (`go test/build/vet`) ve vitest (`PayAraci`), ayar açıkken; komut ya da ortam kendi
 /// paralelliğini söylüyorsa dokunulmaz. Pay verilirse bilet başına ortam dosyası yazılır, hook'un sardığı komut onu
 /// `source` eder; dosya yazılamazsa pay verilmemiş sayılır (komut paysız koşar). Kilit altında çağrılır.
 func payVer(_ b: inout Bilet, ayar: Ayarlar, makine: Makine, kosanlar: [Bilet], gecmisTepe: Double?) -> PayKarari? {
-    guard ayar.cekirdekPayi, GoPayi.goKomutuMu(b.komut) else { return nil }
+    guard ayar.cekirdekPayi, let arac = PayAraci.bul(b.komut) else { return nil }
     let ortam = ProcessInfo.processInfo.environment
-    if GoPayi.kendiPayi(komut: b.komut, ortam: ortam) {
+    if arac.kendiPayi(komut: b.komut, ortam: ortam, cwd: b.cwd) {
         b.payDurum = PayDurumu.kendi.rawValue
         return PayKarari(durum: .kendi, bosCekirdek: 0, istek: 0)
     }
@@ -320,7 +320,7 @@ func payVer(_ b: inout Bilet, ayar: Ayarlar, makine: Makine, kosanlar: [Bilet], 
     let dolu = max(makine.islemci / 100 * Double(makine.cekirdek), kosanlarinki)
     var k = PayKurali.hesapla(cekirdekSayisi: makine.cekirdek, doluCekirdek: dolu, digerKosan: kosanlar.count,
                               gecmisTepe: gecmisTepe)
-    if let p = k.pay, !PayDosyasi.yaz(id: b.id, icerik: GoPayi.ortamDosyasi(pay: p)) {
+    if let p = k.pay, !PayDosyasi.yaz(id: b.id, icerik: arac.ortamDosyasi(pay: p)) {
         k = PayKarari(durum: .sinirsiz, bosCekirdek: k.bosCekirdek, istek: k.istek)
     }
     b.payDurum = k.durum.rawValue

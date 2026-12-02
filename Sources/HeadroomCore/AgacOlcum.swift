@@ -90,7 +90,8 @@ public struct DisIs: Sendable, Equatable {
 
 public enum KuyrukDisi {
     static let agirAdlar: Set<String> = ["swift-build", "xcodebuild", "cargo", "rustc", "golangci-lint", "gotestsum",
-                                         "vue-tsc", "tsc", "vitest", "jest", "eslint", "pytest", "tart"]
+                                         "vue-tsc", "tsc", "vitest", "jest", "eslint", "pytest", "tart",
+                                         "flutter_tester"]
     static let nodeDeseni = #"vue-tsc|typescript/bin/tsc|/tsc\b|vitest|jest|eslint|playwright|puppeteer"#
 
     /// Bilinen ağır süreçlerden hiçbir koşan biletin ağacında olmayanlar. Her ağacın yalnız en üstteki ağır süreci

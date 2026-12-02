@@ -88,6 +88,10 @@ final class SiniflandiriciTests: XCTestCase {
             "make test",
             "cd x; time go vet ./...",
             "xcodebuild -scheme Cave build",
+            "flutter test test/widget_test.dart",
+            "cd mobile && flutter build ios --release --dart-define=API_ROOT=x",
+            "fvm flutter analyze",
+            "dart test",
         ] {
             XCTAssertEqual(sinif(komut), "agir", komut)
         }
@@ -98,6 +102,8 @@ final class SiniflandiriciTests: XCTestCase {
             "ls -la",
             "git commit -m \"go test düzeltildi\"",
             "grep -rn 'vitest' src",
+            "flutter pub get",
+            "flutter doctor",
             "cat vitest.config.ts",
             "echo go test",
             "pnpm install",

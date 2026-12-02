@@ -45,6 +45,9 @@ public enum Siniflandirici {
             #"vite\s+build\b"#,
             #"swift\s+(?:build|test)\b"#,
             #"xcodebuild\b"#,
+            // `flutter build ios` xcodebuild'i kendi içinden açar; hook yalnız üstteki komutu görür (2 Ara 2026'da
+            // flutter test + build kuyruğa girmeden koştu, yük 45'e çıktı).
+            yolOnu + #"(?:fvm\s+)?(?:flutter|dart)\s+(?:(?:-\S+)\s+)*(?:test|build|analyze|drive|integration_test)\b"#,
             #"cargo\s+(?:build|test|check|clippy)\b"#,
             #"make\s+(?:(?:-\S+|\S+=\S+)\s+)*[\w.-]*(?:test|build|lint|check)[\w.-]*"#,
             #"docker\s+(?:compose\s+)?build\b"#,
@@ -60,7 +63,7 @@ public enum Siniflandirici {
     /// Ekranda gösterilen komut adları (desenlerin okunur hali).
     public static let gosterim: [String: [String]] = [
         "agir": ["go test", "go build", "go vet", "vitest", "vue-tsc", "tsc", "jest", "eslint", "pytest", "pnpm build",
-                 "pnpm test", "pnpm lint", "vite build", "swift build", "xcodebuild", "cargo build", "make test",
+                 "pnpm test", "pnpm lint", "vite build", "swift build", "xcodebuild", "flutter test", "flutter build", "cargo build", "make test",
                  "docker build", "build.sh"],
         "tarayici": ["playwright", "puppeteer", "--headless", "node betik.mjs"],
         "vm": ["vm-test.sh", "tart run"],

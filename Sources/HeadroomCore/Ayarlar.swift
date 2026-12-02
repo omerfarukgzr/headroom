@@ -170,6 +170,11 @@ public struct Ayarlar: Codable, Equatable, Sendable {
     /// dışındaki işlerin toplamı. Tarayıcı işleri toplama girmez, kendi havuzları (`sinirlar["tarayici"]`) kalır.
     public var kapasiteTavani: [String: Int] = ["agir": 5]
     public var kapasiteToplam = 6
+    /// Kuyruk dışı yakalama (`Yakalama`): Claude oturumlarının kuyruk dışında uzun süre çok çekirdek yiyen ağaçları
+    /// bilet açılarak kuyruğa alınır. Kapalıyken yakalayıcı bilet açmaz.
+    public var yakala = true
+    /// Yakalanan iş Mac kasarken ve önünde bekleyen iş varken duraklatılsın mı.
+    public var yakalaDuraklat = true
     /// Ayar dosyasının biçimi. 1: sürüm alanı yok, tek kademeli kapı. 2: iki kademeli kapı.
     public var surum = Ayarlar.guncelSurum
     public static let guncelSurum = 2
@@ -230,6 +235,8 @@ public struct Ayarlar: Codable, Equatable, Sendable {
         kapasiteKurali = (try? c.decodeIfPresent(KapasiteKipi.self, forKey: .kapasiteKurali)) ?? v.kapasiteKurali
         kapasiteTavani = v.kapasiteTavani.merging(try c.decodeIfPresent([String: Int].self, forKey: .kapasiteTavani) ?? [:]) { $1 }
         kapasiteToplam = try c.decodeIfPresent(Int.self, forKey: .kapasiteToplam) ?? v.kapasiteToplam
+        yakala = try c.decodeIfPresent(Bool.self, forKey: .yakala) ?? v.yakala
+        yakalaDuraklat = try c.decodeIfPresent(Bool.self, forKey: .yakalaDuraklat) ?? v.yakalaDuraklat
         let dosyaSurumu = try c.decodeIfPresent(Int.self, forKey: .surum) ?? 1
         if dosyaSurumu < 2 { surum1den2ye() }
         surum = Ayarlar.guncelSurum

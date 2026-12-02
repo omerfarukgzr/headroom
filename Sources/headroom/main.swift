@@ -16,6 +16,7 @@ import HeadroomCore
 //   headroom kural [listele|ekle|sil]  bu Mac'te koşmayan komutlar
 //   headroom projeler [--json] klasör kökü başına bellek ayak izi
 //   headroom al <bilet> --son <kod>  hook sarmasının kuyruğu: çıkış kodunu yazar, aynen döndürür
+//   headroom yakala [--tek]   (launchd) kuyruk dışı ağır işleri yük ölçümüyle yakalar
 //   headroom gozcu <bilet> <pid> [--hazir fd]  (iç kullanım) koşan işin ayak izini örnekler, bitişini dinler
 
 var arg = Array(CommandLine.arguments.dropFirst())
@@ -46,6 +47,8 @@ case "gozcu":
     exit(gozcu(id: arg[0], sahip: pid, hazir: hazir))
 case "durum":
     exit(durum(json: arg.contains("--json")))
+case "yakala":
+    exit(yakala(arg))
 case "projeler":
     exit(projeler(json: arg.contains("--json"), taze: arg.contains("--taze")))
 case "baslat":

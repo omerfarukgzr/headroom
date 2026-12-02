@@ -100,6 +100,10 @@ extension Kuyruk {
                                       olcum: KabulOlcumu, simdi: Double, sonBaslatma: Double,
                                       cekirdek: CekirdekOlcumu? = nil) -> KararAyrinti {
         let bd = BellekDurumu.hesapla(kosanlar: kosanlar, ayar: a, olcum: olcum)
+        // Kuyruk boşken kalacak çalışma oda: canlı oda + koşanların ayak izi (duraklatılmış yakalanan iş dahil).
+        let bosOda = olcum.odaMB + kosanlar.reduce(0) { $0 + ($1.canliMB ?? 0) }
+        // Sırasını beklemek için duraklatılmış yakalanan iş yer tutmaz (`Bilet.yerTutar`); belleği bellek defterinde kalır.
+        let kosanlar = kosanlar.filter(\.yerTutar)
         let defter = cekirdek.map { CekirdekDefteri.hesapla(kosanlar: kosanlar, olcum: $0, simdi: simdi) }
         guard let idx = bekleyenler.firstIndex(where: { $0.id == id }) else {
             return KararAyrinti(karar: .basla(acKalma: false), tur: nil, bellek: bd, istekMB: 0, defter: defter)
@@ -107,8 +111,6 @@ extension Kuyruk {
         var kosanIsler: [String: Bilet] = [:]
         for k in kosanlar where kosanIsler[k.isAnahtari] == nil { kosanIsler[k.isAnahtari] = k }
         /// Aynı iş koşuyor ya da soğumada: kendi nedeniyle bekler, öndeki iş sayılmaz.
-        // Kuyruk boşken kalacak çalışma oda: canlı oda + koşanların ayak izi.
-        let bosOda = olcum.odaMB + kosanlar.reduce(0) { $0 + ($1.canliMB ?? 0) }
         func onayBekler(_ b: Bilet) -> Bool { b.onay != true && a.cokBuyuk(istekMB: b.tahmin(a), odaMB: bosOda, ramMB: olcum.ramMB) }
         let zorlaniyor = olcum.sikisma.baski(basinc: olcum.basinc) == .zorlaniyor
         func zorlanmadaBuyuk(_ b: Bilet) -> Bool { zorlaniyor && b.tahmin(a) > a.zorlanmaEnBuyukMB }

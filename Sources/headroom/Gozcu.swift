@@ -156,7 +156,9 @@ func gozcu(id: String, sahip: Int32, hazir: Int32?) -> Int32 {
                 }
             }
             let kosanlar = biletler.filter { $0.durum == .kosuyor }.map { $0.id == id ? b : $0 }
-            let g = DuraklatmaGirdisi(kosanlar: kosanlar, sikisma: sikisma, basinc: basinc, ayar: ayar, simdi: an)
+            let g = DuraklatmaGirdisi(kosanlar: kosanlar, sikisma: sikisma, basinc: basinc, ayar: ayar, simdi: an,
+                                      bekleyenler: biletler.filter(Kuyruk.bekleyenCanli), yuk1: Makine.yuk1(),
+                                      cekirdekSayisi: ProcessInfo.processInfo.activeProcessorCount)
             for e in Duraklatma.karar(g) where e.id == id {
                 switch e {
                 case .duraklat(_, let neden): b = kuyruk.duraklat(b, neden: neden, simdi: an, gozcu: getpid())

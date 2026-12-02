@@ -93,7 +93,7 @@ public final class Kuyruk {
         try? String(t).write(to: Yollar.sonBaslatma, atomically: true, encoding: .utf8)
     }
 
-    static func bekleyenCanli(_ b: Bilet) -> Bool {
+    public static func bekleyenCanli(_ b: Bilet) -> Bool {
         b.durum == .bekliyor && b.bekleyenPid.map(Surecler.canli) == true
     }
 

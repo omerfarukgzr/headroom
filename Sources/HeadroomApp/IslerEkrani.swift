@@ -175,13 +175,17 @@ struct IsAyrintisi: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Duraklatıldı, \(Metin.sure(d.simdi - k.baslangic))").foregroundStyle(Tema.turuncu)
                         Text(k.neden == .elle ? "Elle duraklatıldı, devam ettirilene kadar bekler"
-                                              : "Bellek sıkıştığı için duraklatıldı, sıkışma geçince devam eder")
+                             : k.neden == .kuyrukDisi ? "Kuyruk dışı yakalandı, sırada: Mac kasıyor ve önünde bekleyen iş var; sırası gelince kaldığı yerden devam eder"
+                             : "Bellek sıkıştığı için duraklatıldı, sıkışma geçince devam eder")
                             .foregroundStyle(Tema.y2)
                     }
                 }
                 satir("Koşuyor", Metin.sure(d.simdi - (b.baslama ?? d.simdi)))
             } else {
                 satir("Durum", "Koşuyor, \(Metin.sure(d.simdi - (b.baslama ?? d.simdi)))")
+            }
+            if b.yakalandi == true {
+                satir("Nereden", "Kuyruk dışı yakalandı: hook'tan girmedi, \(Int(Yakalama.pencere)) sn boyunca 1,5 çekirdekten fazla yedi")
             }
             if let n = b.duraklatmaSayisi, n > 0, !b.duraklatildi || n > 1 {
                 satir("Duraklatma", "\(n) kez, toplam \(Metin.sure(b.duraklatmaToplam ?? 0))")

@@ -20,6 +20,8 @@ import HeadroomCore
 /// (Faz 3) üstte `kapasiteKurali` (`kapali` | `golge` | `acik`) ve kip kapalı değilse `cekirdekDefteri` {kapasite, dolu,
 /// kuyruk, disYuk, rezerv, bos, olculenBos, yuk1, kasma?}; bekleyenlerde gölgedeyken `golge` {karar, neden?, tur?, deneme?};
 /// biletlerde `cekirdekTahmini`, `sureTahmini`, `deneme`; `nedenTuru` yeni değerler `cekirdek`, `kasma`.
+/// (Kuyruk dışı yakalama) üstte `yakalayici` (`açık` | `ayarda kapalı` | `koşmuyor`); biletlerde `yakalandi`;
+/// `duraklatma.neden` yeni değer `kuyrukDisi`.
 let DURUM_SEMA_SURUMU = 5
 
 /// `headroom durum [--json]`: makine, bellek bütçesi, sıkışma, kuyruk ve kuyruk dışı ağır işler.
@@ -102,6 +104,7 @@ func durum(json: Bool) -> Int32 {
             if b.onay == true { d["onay"] = true }
             if let k = b.kacak { d["kacak"] = ["zaman": Int(k.zaman), "canliMB": k.canliMB, "sinirMB": k.sinirMB] }
             if b.durum == .kosuyor { d["duraklatildi"] = b.duraklatildi }
+            if b.yakalandi == true { d["yakalandi"] = true }
             if let k = b.duraklatma {
                 d["duraklatma"] = ["baslangic": Int(k.baslangic), "neden": k.neden.rawValue, "sure": Int(an - k.baslangic),
                                    "surecSayisi": k.surecler.count]
@@ -161,7 +164,7 @@ func durum(json: Bool) -> Int32 {
             "bellek": ["ramMB": olcum.ramMB, "odaMB": bd.odaMB, "tavanMB": bd.tavanMB, "butceMB": bd.butceMB,
                        "rezervMB": bd.rezervMB, "bosMB": bd.bosMB, "swapMB": Int(makine.swapKullanilan / 1_048_576)],
             "sikisma": sikisma,
-            "duraklatilan": g.kosanlar.filter(\.duraklatildi).count, "retKuraliSayisi": ayar.retKurallari.count,
+            "duraklatilan": g.kosanlar.filter(\.duraklatildi).count, "yakalayici": Yakalama.durum(simdi: an), "retKuraliSayisi": ayar.retKurallari.count,
             "kosanlar": g.kosanlar.map(sozluk), "bekleyenler": bekleyenler, "rezerveler": g.rezerveler.map(sozluk),
             "kuyrukDisi": disIsler.map { d -> [String: Any] in
                 var s: [String: Any] = ["pid": Int(d.pid), "ad": d.ad, "komut": d.komut,
@@ -206,6 +209,8 @@ func durum(json: Bool) -> Int32 {
     } else {
         print("Kuyruk: " + (kapi.acik ? "yeni iş alıyor (belleğe sığan)" : "yeni iş almıyor, \(kapi.neden)"))
     }
+    print("Kuyruk dışı yakalama: \(Yakalama.durum(simdi: an)) (Claude oturumunun biletsiz ağacı \(Int(Yakalama.pencere)) sn "
+        + "boyunca \(Bicim.cekirdek(Yakalama.esikCekirdek))ten fazla yerse kuyruğa alınır)")
     let sinirlar = ayar.sinirlar.sorted { $0.key < $1.key }.map { "\(Sinif.ad($0.key)) \($0.value)" }.joined(separator: ", ")
     if kip == .acik {
         let tavan = ayar.sinirlar.keys.sorted().map { "\(Sinif.ad($0)) \(ayar.tavan($0))" }.joined(separator: ", ")
@@ -240,9 +245,10 @@ func durum(json: Bool) -> Int32 {
                 : "\n      deneme yerinde başladı, \(Int(KapasiteKurali.denemeSuresi)) sn'yi geçti: normal iş sayılıyor"
         }
         if let k = b.duraklatma {
-            olcu += "\n      duraklatıldı (\(k.neden == .elle ? "elle" : "bellek sıkıştı")), \(Bicim.suredir(an - k.baslangic)); `headroom devam \(b.fis)` sürdürür"
+            olcu += "\n      duraklatıldı (\(duraklatmaNedeniMetni(k.neden))), \(Bicim.suredir(an - k.baslangic)); `headroom devam \(b.fis)` sürdürür"
         }
-        satir(b, "\(Bicim.suredir(an - (b.baslama ?? an))) koşuyor", olcu)
+        let yakalandi = b.yakalandi == true ? "kuyruk dışı yakalandı, " : ""
+        satir(b, "\(yakalandi)\(Bicim.suredir(an - (b.baslama ?? an))) koşuyor", olcu)
     }
     print("Bekleyen (\(g.bekleyenler.count)):")
     for b in g.bekleyenler {
@@ -273,4 +279,13 @@ func cekirdekSatiri(_ b: Bilet, tekBasina: Bool) -> String? {
     if let d = b.dockerCekirdek, d >= 0.1 { s += " + Docker \(Bicim.ondalik(d))" + (tekBasina ? "" : " (öbür işlerle ortak)") }
     if let o = b.beklemeOrani, o >= 0.1 { s += " · çekirdek sırası beklemesi %\(Int((o * 100).rounded()))" }
     return s
+}
+
+/// Duraklatmanın nedeni, kısa: "elle", "bellek sıkıştı", "Mac kasıyor, önünde bekleyen iş var".
+func duraklatmaNedeniMetni(_ n: DuraklatmaNedeni) -> String {
+    switch n {
+    case .elle: return "elle"
+    case .sikisma: return "bellek sıkıştı"
+    case .kuyrukDisi: return "kuyruk dışı yakalandı, sırada: Mac kasıyor ve önünde bekleyen iş var"
+    }
 }

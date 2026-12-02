@@ -124,6 +124,7 @@ extension Durum {
     /// Duraklatılmış koşan işin ikinci satırı: "Duraklatıldı · bellek sıkıştı · 1 dk".
     func duraklatmaKisa(_ b: Bilet) -> String {
         guard let k = b.duraklatma else { return "" }
+        if k.neden == .kuyrukDisi { return "Kuyruk dışı yakalandı, sırada · \(Metin.kisaSure(simdi - k.baslangic))" }
         return "Duraklatıldı · \(k.neden == .elle ? "elle" : "bellek sıkıştı") · \(Metin.kisaSure(simdi - k.baslangic))"
     }
 

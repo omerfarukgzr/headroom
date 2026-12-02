@@ -2,8 +2,9 @@
 # dist/ altındaki derlemeyi kurar (scripts/build.sh --install çağırır; derlemez).
 #   1. ayar klasörü geçişi: ~/.config/sira → ~/.config/headroom, eski yolda ona giden bağ kalır
 #   2. ~/.local/bin/headroom (taşıyarak değiştirilir), hr ve sira → headroom bağları
-#   3. ~/Applications/Headroom.app (eski Sıra.app kaldırılır), uygulama başlatılır
-# İkinci kez koşunca 1. adım bir şey yapmaz; 2. ve 3. adım dosyaları yeniler.
+#   3. kuyruk dışı yakalayıcı: ~/Library/LaunchAgents/com.headroom.yakalayici.plist (`headroom yakala`)
+#   4. ~/Applications/Headroom.app (eski Sıra.app kaldırılır), uygulama başlatılır
+# İkinci kez koşunca 1. adım bir şey yapmaz; öbür adımlar dosyaları yeniler.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,7 +50,28 @@ for ad in hr sira; do
   mv -fh "$YERBIN/.$ad.yeni" "$hedef"
 done
 
-# 3. Uygulama
+# 3. Kuyruk dışı yakalayıcı (launchd): uygulama kapalıyken de koşar. Yeni ikiliyle yeniden başlatılır.
+AJAN="$HOME/Library/LaunchAgents/com.headroom.yakalayici.plist"
+mkdir -p "$HOME/Library/LaunchAgents"
+cat > "$AJAN" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.headroom.yakalayici</string>
+  <key>ProgramArguments</key><array><string>$YERBIN/headroom</string><string>yakala</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardErrorPath</key><string>$KONFIG/headroom/yakalayici.log</string>
+</dict>
+</plist>
+PLIST
+launchctl bootout "gui/$(id -u)/com.headroom.yakalayici" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$AJAN"
+
+# 4. Uygulama
 rm -rf "$HOME/Applications/Sıra.app" "$HOME/Applications/Headroom.app"
 cp -R "$APP" "$HOME/Applications/"
 # Kurulunca derleme kopyası silinir, yoksa uygulama listesinde ikinci bir Headroom görünür

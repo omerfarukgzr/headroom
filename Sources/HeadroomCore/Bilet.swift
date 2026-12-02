@@ -135,9 +135,18 @@ public struct Bilet: Codable, Identifiable, Equatable, Sendable {
     /// Yeni kural (açık kipte) işi deneme yerinde başlattı; `KapasiteKurali.denemeSuresi` dolunca normal iş sayılır.
     public var deneme: Bool?
 
+    // Kuyruk dışı yakalama (2 Ara 2026)
+    /// Hook'tan girmedi: bir Claude oturumunun kabuk ağacı kuyruk dışında uzun süre çok çekirdek yediği için yakalayıcı
+    /// açtı (`Yakalama`). Sahibi ağacın kökü (Bash aracının kabuğu), sırası yakalandığı an.
+    public var yakalandi: Bool?
+
     public var fis: String { Sinif.harf(sinif) + (no.map(String.init) ?? "?") }
 
     public var duraklatildi: Bool { duraklatma != nil }
+
+    /// İş yer hesabında (sayı sınırı, çekirdek defteri) yer tutuyor mu? Sırasını beklemek için duraklatılmış yakalanan iş
+    /// tutmaz: önündeki iş onun yerine başlasın diye duraklatıldı. Belleği yerinde durduğu için bellek defterinde kalır.
+    public var yerTutar: Bool { !(yakalandi == true && duraklatma?.neden == .kuyrukDisi) }
 
     public init(id: String, sinif: String, komut: String, cwd: String, oturum: String, oturumKimlik: String,
                 simdi: Double) {

@@ -15,6 +15,8 @@ public enum DuraklatmaNedeni: String, Codable, Sendable {
     case elle
     /// Bellek sıkışması; kendiliğinden.
     case sikisma
+    /// Yakalanan kuyruk dışı iş: Mac kasıyor ve kuyrukta ondan önce gelen iş bekliyor; sırası gelince devam eder.
+    case kuyrukDisi
 }
 
 public enum DevamNedeni: String, Codable, Sendable {
@@ -66,13 +68,25 @@ public struct DuraklatmaGirdisi: Sendable {
     public var basinc: Int
     public var ayar: Ayarlar
     public var simdi: Double
-    public init(kosanlar: [Bilet], sikisma: SikismaDurumu, basinc: Int, ayar: Ayarlar, simdi: Double) {
+    /// Canlı bekleyeni olan biletler (yakalanan işin önünde bekleyen var mı diye bakılır).
+    public var bekleyenler: [Bilet]
+    /// 1 dk yük ortalaması ve mantıksal çekirdek sayısı ("Mac kasıyor" eşiği, `KapasiteKurali.yukCarpani`). 0: bilinmiyor.
+    public var yuk1: Double
+    public var cekirdekSayisi: Int
+    public init(kosanlar: [Bilet], sikisma: SikismaDurumu, basinc: Int, ayar: Ayarlar, simdi: Double,
+                bekleyenler: [Bilet] = [], yuk1: Double = 0, cekirdekSayisi: Int = 0) {
         self.kosanlar = kosanlar
         self.sikisma = sikisma
         self.basinc = basinc
         self.ayar = ayar
         self.simdi = simdi
+        self.bekleyenler = bekleyenler
+        self.yuk1 = yuk1
+        self.cekirdekSayisi = cekirdekSayisi
     }
+
+    /// Mac kasıyor mu: yük ortalaması çekirdek sayısının `KapasiteKurali.yukCarpani` katını geçti (`hr durum` ile aynı eşik).
+    public var kasiyor: Bool { cekirdekSayisi > 0 && yuk1 >= KapasiteKurali.yukCarpani * Double(cekirdekSayisi) }
 }
 
 public enum Duraklatma {
@@ -134,6 +148,7 @@ public enum Duraklatma {
             for b in kosan where b.duraklatildi { ekle(.devam(id: b.id, neden: .kapatildi)) }
             return eylemler
         }
+        for e in kuyrukDisiKarar(g, kosan: kosan.filter { !islenen.contains($0.id) }) { ekle(e) }
         if !a.otomatikDuraklat {
             for b in otomatikler { ekle(.devam(id: b.id, neden: .kapatildi)) }
             return eylemler
@@ -188,5 +203,42 @@ public enum Duraklatma {
             ekle(.duraklat(id: genc.id, neden: .sikisma))
         }
         return eylemler
+    }
+
+    /// Yakalanan işin önünde bekleyen iş: canlı bekleyeni var, sırası daha önde ve beklemesi yer açılınca biter
+    /// (aynı iş, soğuma ve onay beklemesi yakalanan işi duraklatmakla çözülmez).
+    static func ondeBekleyen(_ b: Bilet, bekleyenler: [Bilet]) -> Bilet? {
+        bekleyenler.first { w in
+            w.sira < b.sira && ![BeklemeTuru.ayniIs, .soguma, .onay].contains(w.bekleTuru.flatMap(BeklemeTuru.init(rawValue:)))
+        }
+    }
+
+    /// Yakalanan kuyruk dışı işler (`Bilet.yakalandi`). `yakalaDuraklat` kapalıysa bu nedenle duraklatılmış olan devam eder.
+    /// - Duraklatılmamışsa: Mac kasıyorsa ve kuyrukta ondan önce gelen iş bekliyorsa duraklatılır (son kendiliğinden
+    ///   devamından beri `tekrarBekleme` geçmediyse beklenir).
+    /// - Duraklatılmışsa: `enUzunDuraklatma` dolunca (`sureDoldu`), ya da Mac kasmıyor veya önünde bekleyen kalmadıysa
+    ///   (`sakinlesti`) devam eder.
+    static func kuyrukDisiKarar(_ g: DuraklatmaGirdisi, kosan: [Bilet]) -> [DuraklatmaEylemi] {
+        let a = g.ayar
+        let t = g.simdi
+        var sonuc: [DuraklatmaEylemi] = []
+        for b in kosan where b.yakalandi == true {
+            if let d = b.duraklatma {
+                guard d.neden == .kuyrukDisi else { continue }
+                if !a.yakalaDuraklat {
+                    sonuc.append(.devam(id: b.id, neden: .kapatildi))
+                } else if a.enUzunDuraklatma > 0, t - d.baslangic >= Double(a.enUzunDuraklatma) {
+                    sonuc.append(.devam(id: b.id, neden: .sureDoldu))
+                } else if !g.kasiyor || ondeBekleyen(b, bekleyenler: g.bekleyenler) == nil {
+                    sonuc.append(.devam(id: b.id, neden: .sakinlesti))
+                }
+                continue
+            }
+            guard a.yakalaDuraklat, b.duraklatIstek == nil, g.kasiyor,
+                  ondeBekleyen(b, bekleyenler: g.bekleyenler) != nil else { continue }
+            if let s = b.sonDevam, b.sonDevamNeden != DevamNedeni.elle.rawValue, t - s < Double(a.tekrarBekleme) { continue }
+            sonuc.append(.duraklat(id: b.id, neden: .kuyrukDisi))
+        }
+        return sonuc
     }
 }
